@@ -9,7 +9,7 @@
 
 #ifndef __DDRAW_INCLUDED__
 #define __DDRAW_INCLUDED__
-#if defined( _WIN32 )	&& !defined( _NO_COM )
+#if (defined( _WIN32 ) || defined( JA2_MACOS )) && !defined( _NO_COM )
 #define COM_NO_WINDOWS_H
 #include <objbase.h>
 #else
@@ -27,7 +27,7 @@ extern "C" {
 /*
  * GUIDS used by DirectDraw objects
  */
-#if defined( _WIN32 ) && !defined( _NO_COM )
+#if (defined( _WIN32 ) || defined( JA2_MACOS )) && !defined( _NO_COM )
 DEFINE_GUID( CLSID_DirectDraw,					0xD7B70EE0,0x4340,0x11CF,0xB0,0x63,0x00,0x20,0xAF,0xC2,0xCD,0x35 );
 DEFINE_GUID( CLSID_DirectDrawClipper,			0x593817A0,0x7DB3,0x11CF,0xA2,0xDE,0x00,0xAA,0x00,0xb9,0x33,0x56 );
 DEFINE_GUID( IID_IDirectDraw,					0x6C14DB80,0xA733,0x11CE,0xA5,0x21,0x00,0x20,0xAF,0x0B,0xE5,0x60 );
@@ -67,7 +67,7 @@ typedef struct _DDSURFACEDESC			FAR *LPDDSURFACEDESC;
 /*
  * API's
  */
-#if (defined (WIN32) || defined( _WIN32 ) ) && !defined( _NO_COM )
+#if (defined (WIN32) || defined( _WIN32 ) || defined( JA2_MACOS )) && !defined( _NO_COM )
 //#if defined( _WIN32 ) && !defined( _NO_ENUM )
 	typedef BOOL (FAR PASCAL * LPDDENUMCALLBACKA)(GUID FAR *, LPSTR, LPSTR, LPVOID);
 	typedef BOOL (FAR PASCAL * LPDDENUMCALLBACKW)(GUID FAR *, LPWSTR, LPWSTR, LPVOID);
@@ -347,7 +347,7 @@ typedef DWORD	(FAR PASCAL *LPSURFACESTREAMINGCALLBACK)(DWORD);
 /*
  * IDirectDraw 
  */
-#if defined( _WIN32 ) && !defined( _NO_COM )
+#if (defined( _WIN32 ) || defined( JA2_MACOS )) && !defined( _NO_COM )
 #undef INTERFACE
 #define INTERFACE IDirectDraw
 DECLARE_INTERFACE_( IDirectDraw, IUnknown )
@@ -407,7 +407,7 @@ DECLARE_INTERFACE_( IDirectDraw, IUnknown )
 
 #endif
 
-#if defined( _WIN32 ) && !defined( _NO_COM )
+#if (defined( _WIN32 ) || defined( JA2_MACOS )) && !defined( _NO_COM )
 #undef INTERFACE
 #define INTERFACE IDirectDraw2
 DECLARE_INTERFACE_( IDirectDraw2, IUnknown )
@@ -472,7 +472,7 @@ DECLARE_INTERFACE_( IDirectDraw2, IUnknown )
 /*
  * IDirectDrawPalette
  */
-#if defined( _WIN32 ) && !defined( _NO_COM )
+#if (defined( _WIN32 ) || defined( JA2_MACOS )) && !defined( _NO_COM )
 #undef INTERFACE
 #define INTERFACE IDirectDrawPalette
 DECLARE_INTERFACE_( IDirectDrawPalette, IUnknown )
@@ -503,7 +503,7 @@ DECLARE_INTERFACE_( IDirectDrawPalette, IUnknown )
 /*
  * IDirectDrawClipper
  */
-#if defined( _WIN32 ) && !defined( _NO_COM )
+#if (defined( _WIN32 ) || defined( JA2_MACOS )) && !defined( _NO_COM )
 #undef INTERFACE
 #define INTERFACE IDirectDrawClipper
 DECLARE_INTERFACE_( IDirectDrawClipper, IUnknown )
@@ -538,7 +538,7 @@ DECLARE_INTERFACE_( IDirectDrawClipper, IUnknown )
 /*
  * IDirectDrawSurface and related interfaces
  */
-#if defined( _WIN32 ) && !defined( _NO_COM )
+#if (defined( _WIN32 ) || defined( JA2_MACOS )) && !defined( _NO_COM )
 #undef INTERFACE
 #define INTERFACE IDirectDrawSurface
 DECLARE_INTERFACE_( IDirectDrawSurface, IUnknown )

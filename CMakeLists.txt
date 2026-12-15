@@ -42,8 +42,6 @@ if(APPLE)
   add_compile_definitions(JA2_MACOS)
   find_package(SDL2 REQUIRED CONFIG)
   find_package(EXPAT REQUIRED)
-  find_package(PNG REQUIRED)
-  find_package(ZLIB REQUIRED)
   # The source tree is MSVC-flavoured C++; these keep Apple clang as lenient as clang-cl is.
   add_compile_options(-fshort-wchar -include "${CMAKE_SOURCE_DIR}/compat/wchar_compat.h"
                       -fms-extensions -fdelayed-template-parsing -fno-omit-frame-pointer
@@ -97,11 +95,16 @@ include_directories(
 
 # external libraries
 if(APPLE)
-  # system libpng/zlib; keep the `libpng` target name sgp links against
-  add_library(libpng INTERFACE)
-  target_link_libraries(libpng INTERFACE PNG::PNG ZLIB::ZLIB)
-else()
-  add_subdirectory("ext/libpng")
+  # bundled zlib 1.2.8 trips over macOS's fdopen macro; use the SDK's zlib, keep the `zlib` target name libpng links to
+  find_package(ZLIB REQUIRED)
+  add_library(zlib INTERFACE)
+  target_link_libraries(zlib INTERFACE ZLIB::ZLIB)
+endif()
+add_subdirectory("ext/libpng")
+if(APPLE)
+  target_compile_definitions(libpng PRIVATE PNG_NO_ASSEMBLER_CODE)
+endif()
+if(NOT APPLE)
   add_subdirectory("ext/zlib")
 endif()
 add_subdirectory("ext/libsmacker")

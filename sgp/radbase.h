@@ -126,6 +126,14 @@
   #define RADINLINE __inline
 #endif
 
+#ifdef JA2_MACOS
+  #ifndef __RADWIN__
+    #define __RADWIN__
+    #define __RAD32__
+    #define __RADLITTLEENDIAN__
+    #define RADINLINE inline
+  #endif
+#endif
 #if (!defined(__RADDOS__) && !defined(__RADWIN__) && !defined(__RADMAC__) && !defined(__RADNGC__) && !defined(__RADXBOX__))
   #error "RAD.H did not detect your platform.  Define __DOS__, __WINDOWS__, WIN32, macintosh, or powerc."
 #endif

@@ -221,5 +221,116 @@ inline char *itoa(int v, char *buf, int radix) { return _itoa(v, buf, radix); }
 }
 #endif
 
+
+// ---- more Win32 surface used by the game (implemented in sgp/macos_platform.cpp unless inline) ----
+#ifdef __cplusplus
+#include <mutex>
+#include <stdarg.h>
+typedef LONG *LPLONG; typedef wchar_t *LPWSTR; typedef const wchar_t *LPCWSTR; typedef const char *LPCTSTR; typedef char *LPTSTR; typedef char TCHAR;
+typedef void *HHOOK; typedef void *HGLOBAL; typedef void *HRGN; typedef void *HPALETTE; typedef void *HBRUSH; typedef void *HPEN; typedef void *HGDIOBJ; typedef void *HKL;
+typedef struct tagRGBQUAD { uint8_t rgbBlue, rgbGreen, rgbRed, rgbReserved; } RGBQUAD;
+typedef struct tagWAVEFORMATEX { WORD wFormatTag, nChannels; DWORD nSamplesPerSec, nAvgBytesPerSec; WORD nBlockAlign, wBitsPerSample, cbSize; } WAVEFORMATEX, *LPWAVEFORMATEX;
+typedef struct tagMSG { HWND hwnd; UINT message; WPARAM wParam; LPARAM lParam; DWORD time; POINT pt; } MSG, *LPMSG;
+typedef struct tagMOUSEHOOKSTRUCT { POINT pt; HWND hwnd; UINT wHitTestCode; ULONG_PTR dwExtraInfo; } MOUSEHOOKSTRUCT;
+typedef struct tagMOUSEHOOKSTRUCTEX { MOUSEHOOKSTRUCT; DWORD mouseData; } MOUSEHOOKSTRUCTEX;
+typedef struct _MEMORYSTATUS { DWORD dwLength, dwMemoryLoad; size_t dwTotalPhys, dwAvailPhys, dwTotalPageFile, dwAvailPageFile, dwTotalVirtual, dwAvailVirtual; } MEMORYSTATUS, *LPMEMORYSTATUS;
+typedef struct _OSVERSIONINFO { DWORD dwOSVersionInfoSize, dwMajorVersion, dwMinorVersion, dwBuildNumber, dwPlatformId; char szCSDVersion[128]; } OSVERSIONINFO;
+typedef std::recursive_mutex *CRITICAL_SECTION_IMPL;
+typedef struct _CRITICAL_SECTION { void *impl; } CRITICAL_SECTION, *LPCRITICAL_SECTION;
+typedef struct _SECURITY_ATTRIBUTES { DWORD nLength; void *lpSecurityDescriptor; BOOL bInheritHandle; } SECURITY_ATTRIBUTES, *LPSECURITY_ATTRIBUTES;
+typedef struct _EXCEPTION_POINTERS EXCEPTION_POINTERS;
+typedef struct _WIN32_FIND_DATAA { DWORD dwFileAttributes; FILETIME ftCreationTime, ftLastAccessTime, ftLastWriteTime; DWORD nFileSizeHigh, nFileSizeLow; char cFileName[MAX_PATH]; } WIN32_FIND_DATA;
+
+#define GENERIC_READ 0x80000000u
+#define GENERIC_WRITE 0x40000000u
+#define FILE_SHARE_READ 1
+#define FILE_SHARE_WRITE 2
+#define OPEN_EXISTING 3
+#define CREATE_ALWAYS 2
+#define OPEN_ALWAYS 4
+#define FILE_ATTRIBUTE_NORMAL 0x80
+#define FILE_ATTRIBUTE_DIRECTORY 0x10
+#define INFINITE 0xFFFFFFFFu
+#define WAIT_OBJECT_0 0
+#define WAIT_ABANDONED 0x80
+#define WAIT_TIMEOUT 0x102
+#define WAIT_FAILED 0xFFFFFFFFu
+#define MEM_COMMIT 0x1000
+#define MEM_RESERVE 0x2000
+#define MEM_RELEASE 0x8000
+#define PAGE_READWRITE 4
+#define EXCEPTION_EXECUTE_HANDLER 1
+#define CF_UNICODETEXT 13
+#define CF_TEXT 1
+#define PM_NOREMOVE 0
+#define PM_REMOVE 1
+#define WM_MOUSEWHEEL 0x020A
+#define WM_XBUTTONDOWN 0x020B
+#define WM_XBUTTONUP 0x020C
+#define XBUTTON1 1
+#define XBUTTON2 2
+#define WHEEL_DELTA 120
+#define OUT_DEFAULT_PRECIS 0
+#define CLIP_DEFAULT_PRECIS 0
+#define ANTIALIASED_QUALITY 4
+#define DEFAULT_CHARSET 1
+#define VARIABLE_PITCH 2
+#define FF_DONTCARE 0
+#define FW_NORMAL 400
+#define FW_BOLD 700
+#define MAXUINT8 0xFFu
+#define MAXUINT16 0xFFFFu
+#define MAXUINT32 0xFFFFFFFFu
+#define MAXINT32 0x7FFFFFFF
+#define _abs64(x) ((__int64)llabs((long long)(x)))
+#define OutputDebugString(s) ((void)fputs((s), stderr))
+#define OutputDebugStringA(s) ((void)fputs((s), stderr))
+
+extern "C++" {
+template<size_t N> inline int sprintf_s(char (&buf)[N], const char *fmt, ...) { va_list ap; va_start(ap, fmt); int r = vsnprintf(buf, N, fmt, ap); va_end(ap); return r; }
+inline int sprintf_s(char *buf, size_t n, const char *fmt, ...) { va_list ap; va_start(ap, fmt); int r = vsnprintf(buf, n, fmt, ap); va_end(ap); return r; }
+BOOL GetCursorPos(POINT *p);                 // sgp/macos_platform.cpp (SDL)
+BOOL ScreenToClient(HWND, POINT *p);
+BOOL QueryPerformanceCounter(LARGE_INTEGER *);
+BOOL QueryPerformanceFrequency(LARGE_INTEGER *);
+DWORD WaitForSingleObject(HANDLE, DWORD);
+BOOL CloseHandle(HANDLE);
+HANDLE CreateFile(const char *, DWORD, DWORD, void *, DWORD, DWORD, HANDLE);
+BOOL GetFileTime(HANDLE, FILETIME *, FILETIME *, FILETIME *);
+BOOL FileTimeToSystemTime(const FILETIME *, SYSTEMTIME *);
+BOOL SystemTimeToTzSpecificLocalTime(void *, SYSTEMTIME *, SYSTEMTIME *);
+DWORD GetPrivateProfileString(const char *, const char *, const char *, char *, DWORD, const char *);
+UINT GetPrivateProfileInt(const char *, const char *, int, const char *);
+BOOL GetVersionEx(OSVERSIONINFO *);
+void GlobalMemoryStatus(MEMORYSTATUS *);
+HANDLE GetProcessHeap();
+BOOL VirtualLock(void *, size_t);
+BOOL VirtualUnlock(void *, size_t);
+BOOL OpenClipboard(HWND);
+BOOL CloseClipboard();
+BOOL EmptyClipboard();
+HANDLE GetClipboardData(UINT);
+HANDLE SetClipboardData(UINT, HANDLE);
+BOOL IsClipboardFormatAvailable(UINT);
+void *GlobalLock(HGLOBAL);
+BOOL GlobalUnlock(HGLOBAL);
+HGLOBAL GlobalAlloc(UINT, size_t);
+HGLOBAL GlobalFree(HGLOBAL);
+BOOL PeekMessage(MSG *, HWND, UINT, UINT, UINT);
+BOOL GetMessage(MSG *, HWND, UINT, UINT);
+BOOL TranslateMessage(const MSG *);
+LRESULT DispatchMessage(const MSG *);
+DWORD GetWindowThreadProcessId(HWND, DWORD *);
+HKL GetKeyboardLayout(DWORD);
+void InitializeCriticalSection(CRITICAL_SECTION *);
+void DeleteCriticalSection(CRITICAL_SECTION *);
+void EnterCriticalSection(CRITICAL_SECTION *);
+void LeaveCriticalSection(CRITICAL_SECTION *);
+}
+#define GMEM_MOVEABLE 2
+#define GMEM_ZEROINIT 0x40
+#define GHND 0x42
+#endif
+
 #endif // JA2_MACOS
 #endif // JA2_WIN_COMPAT_H

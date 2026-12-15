@@ -618,7 +618,7 @@ sgp::Exception::Exception(WString const& msg, std::exception& ex SGP_CALLER_LOCA
 
 static std::string gs_exception_string;
 
-const char* sgp::Exception::what() const
+const char* sgp::Exception::what() const noexcept
 {
 	// cannot return pointer local variable
 	std::stringstream ss;
