@@ -51,7 +51,7 @@ typedef double			DOUBLE;
 // strings
 typedef char			CHAR8;
 #ifdef JA2_MACOS
-typedef char16_t		CHAR16;		// 2-byte UTF-16 on every platform; keeps on-disk layouts
+typedef wchar_t		CHAR16;		// 2 bytes: macOS build uses -fshort-wchar (see compat/wchar_compat.h)
 #else
 typedef wchar_t			CHAR16;
 #endif

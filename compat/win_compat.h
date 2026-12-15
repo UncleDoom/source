@@ -12,6 +12,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <limits.h>
+#include <ctype.h>
+#include <unistd.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 
@@ -83,6 +85,20 @@ typedef uint32_t       COLORREF;
 
 typedef struct tagPOINT { LONG x; LONG y; } POINT;
 typedef struct tagRECT  { LONG left; LONG top; LONG right; LONG bottom; } RECT;
+
+typedef RECT          *LPRECT;
+typedef const RECT    *LPCRECT;
+typedef POINT         *LPPOINT;
+typedef struct tagPALETTEENTRY { uint8_t peRed, peGreen, peBlue, peFlags; } PALETTEENTRY, *LPPALETTEENTRY;
+typedef struct _RGNDATAHEADER { DWORD dwSize, iType, nCount, nRgnSize; RECT rcBound; } RGNDATAHEADER;
+typedef struct _RGNDATA { RGNDATAHEADER rdh; char Buffer[1]; } RGNDATA, *LPRGNDATA;
+typedef struct _FILETIME { DWORD dwLowDateTime; DWORD dwHighDateTime; } FILETIME, *LPFILETIME;
+typedef struct _SYSTEMTIME { WORD wYear, wMonth, wDayOfWeek, wDay, wHour, wMinute, wSecond, wMilliseconds; } SYSTEMTIME;
+typedef struct tagLOGFONTA { LONG lfHeight, lfWidth, lfEscapement, lfOrientation, lfWeight;
+	uint8_t lfItalic, lfUnderline, lfStrikeOut, lfCharSet, lfOutPrecision, lfClipPrecision, lfQuality, lfPitchAndFamily;
+	char lfFaceName[32]; } LOGFONT, LOGFONTA;
+#define CP_ACP  0
+#define CP_UTF8 65001
 typedef union _LARGE_INTEGER {
 	struct { DWORD LowPart; LONG HighPart; };
 	LONGLONG QuadPart;
@@ -122,6 +138,44 @@ typedef union _LARGE_INTEGER {
 #endif
 #ifndef max
 #define max(a,b) (((a) > (b)) ? (a) : (b))
+#endif
+
+
+#ifdef __cplusplus
+#include <mach/mach_time.h>
+#include <chrono>
+extern "C++" {
+inline DWORD GetTickCount() { using namespace std::chrono; return (DWORD)duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count(); }
+inline DWORD timeGetTime() { return GetTickCount(); }
+inline void Sleep(DWORD ms) { usleep(ms * 1000u); }
+// UTF-8 -> UTF-16 (2-byte wchar_t); returns number of units written incl. terminator when cb == -1
+inline int MultiByteToWideChar(UINT cp, DWORD, const char *s, int cb, wchar_t *d, int cap) {
+	size_t n = cb < 0 ? strlen(s) + 1 : (size_t)cb; int w = 0; size_t i = 0;
+	while (i < n) {
+		unsigned c = (unsigned char)s[i++]; unsigned cpnt = c;
+		if (cp == 65001 && c >= 0xC0) {
+			int extra = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : 1; cpnt = c & (0x3F >> extra);
+			while (extra-- && i < n) cpnt = (cpnt << 6) | ((unsigned char)s[i++] & 0x3F);
+		}
+		if (cpnt >= 0x10000) { cpnt -= 0x10000; if (d && w + 1 < cap) { d[w] = (wchar_t)(0xD800 + (cpnt >> 10)); d[w+1] = (wchar_t)(0xDC00 + (cpnt & 0x3FF)); } w += 2; }
+		else { if (d && w < cap) d[w] = (wchar_t)cpnt; ++w; }
+	}
+	return w;
+}
+inline int WideCharToMultiByte(UINT cp, DWORD, const wchar_t *s, int cc, char *d, int cap, const char *, BOOL *) {
+	size_t n = cc < 0 ? ja2w_wcslen(s) + 1 : (size_t)cc; int w = 0;
+	for (size_t i = 0; i < n; ++i) {
+		unsigned c = s[i];
+		if (cp == 65001 && c >= 0x80) {
+			unsigned char b[3]; int k;
+			if (c < 0x800) { b[0] = 0xC0 | (c >> 6); b[1] = 0x80 | (c & 0x3F); k = 2; }
+			else { b[0] = 0xE0 | (c >> 12); b[1] = 0x80 | ((c >> 6) & 0x3F); b[2] = 0x80 | (c & 0x3F); k = 3; }
+			for (int j = 0; j < k; ++j) { if (d && w < cap) d[w] = (char)b[j]; ++w; }
+		} else { if (d && w < cap) d[w] = (char)c; ++w; }
+	}
+	return w;
+}
+}
 #endif
 
 // ---- MSVC CRT names ----

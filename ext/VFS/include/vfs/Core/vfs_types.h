@@ -26,7 +26,7 @@
 
 #include <vfs/Core/vfs_string.h>
 
-#ifdef __linux__
+#if defined(__linux__) || defined(__APPLE__)
 #	include <stdint.h>
 #endif
 
@@ -44,7 +44,7 @@ namespace vfs
 	typedef __int16				Int16;
 	typedef __int8				Int8;
 	typedef __int8				Byte;
-#elif __linux__
+#elif defined(__linux__) || defined(__APPLE__)
 	typedef uint64_t			UInt64;
 	typedef uint32_t  			UInt32;
 	typedef uint16_t			UInt16;

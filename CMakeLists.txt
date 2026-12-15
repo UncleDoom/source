@@ -45,7 +45,8 @@ if(APPLE)
   find_package(PNG REQUIRED)
   find_package(ZLIB REQUIRED)
   # The source tree is MSVC-flavoured C++; these keep Apple clang as lenient as clang-cl is.
-  add_compile_options(-fms-extensions -fdelayed-template-parsing -fno-omit-frame-pointer
+  add_compile_options(-fshort-wchar -include "${CMAKE_SOURCE_DIR}/compat/wchar_compat.h"
+                      -fms-extensions -fdelayed-template-parsing -fno-omit-frame-pointer
                       -Wno-everything -fno-delete-null-pointer-checks)
 else()
 # keep frame pointers in both MSVC and clang-cl
