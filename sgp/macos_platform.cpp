@@ -29,12 +29,6 @@ struct HFind : HObj { DIR *d = nullptr; std::string dir, pat; HFind() { kind = H
 DWORD GetLastError() { return (DWORD)errno; }
 
 // ---------- cursor / messages (TODO: wire to the SDL window once the video layer exists) ----------
-BOOL GetCursorPos(POINT *p) { int x = 0, y = 0; SDL_GetMouseState(&x, &y); p->x = x; p->y = y; return TRUE; }
-BOOL ScreenToClient(HWND, POINT *) { return TRUE; }
-BOOL PeekMessage(MSG *, HWND, UINT, UINT, UINT) { return FALSE; }
-BOOL GetMessage(MSG *, HWND, UINT, UINT) { return FALSE; }
-BOOL TranslateMessage(const MSG *) { return FALSE; }
-LRESULT DispatchMessage(const MSG *) { return 0; }
 DWORD GetWindowThreadProcessId(HWND, DWORD *pid) { if (pid) *pid = (DWORD)getpid(); return 0; }
 HKL GetKeyboardLayout(DWORD) { return nullptr; }
 
@@ -192,4 +186,132 @@ HANDLE GetClipboardData(UINT) {
 HANDLE SetClipboardData(UINT, HANDLE h) {
 	const wchar_t *w = (const wchar_t *)h; std::string u; for (; *w; ++w) { if (*w < 0x80) u += (char)*w; else if (*w < 0x800) { u += (char)(0xC0 | (*w >> 6)); u += (char)(0x80 | (*w & 0x3F)); } else { u += (char)(0xE0 | (*w >> 12)); u += (char)(0x80 | ((*w >> 6) & 0x3F)); u += (char)(0x80 | (*w & 0x3F)); } }
 	SDL_SetClipboardText(u.c_str()); return h; }
+
+// ======================================================================
+// Windows, messages and hooks on SDL2
+//   SDL events are turned into the WM_* messages / mouse-hook calls the game's input.cpp and
+//   sgp.cpp already understand, so the existing WindowProcedure/hook code keeps working.
+// ======================================================================
+#include <deque>
+namespace {
+SDL_Window *g_window = nullptr;
+WNDPROC g_wndProc = nullptr;
+HOOKPROC g_mouseHook = nullptr;
+bool g_quitPosted = false;
+int g_quitCode = 0;
+std::deque<MSG> g_queue;
+std::vector<std::string> g_regMsgs;
+
+int vkFromKey(SDL_Keycode k) {
+	if (k >= 'a' && k <= 'z') return k - 32;
+	if (k >= '0' && k <= '9') return k;
+	switch (k) {
+	case SDLK_BACKSPACE: return VK_BACK; case SDLK_TAB: return VK_TAB; case SDLK_RETURN: return VK_RETURN; case SDLK_ESCAPE: return VK_ESCAPE;
+	case SDLK_SPACE: return VK_SPACE; case SDLK_PAGEUP: return VK_PRIOR; case SDLK_PAGEDOWN: return VK_NEXT; case SDLK_END: return VK_END; case SDLK_HOME: return VK_HOME;
+	case SDLK_LEFT: return VK_LEFT; case SDLK_UP: return VK_UP; case SDLK_RIGHT: return VK_RIGHT; case SDLK_DOWN: return VK_DOWN;
+	case SDLK_INSERT: return VK_INSERT; case SDLK_DELETE: return VK_DELETE; case SDLK_PAUSE: return VK_PAUSE; case SDLK_CAPSLOCK: return VK_CAPITAL;
+	case SDLK_LSHIFT: return VK_LSHIFT; case SDLK_RSHIFT: return VK_RSHIFT; case SDLK_LCTRL: return VK_LCONTROL; case SDLK_RCTRL: return VK_RCONTROL;
+	case SDLK_LALT: return VK_LMENU; case SDLK_RALT: return VK_RMENU; case SDLK_NUMLOCKCLEAR: return VK_NUMLOCK; case SDLK_SCROLLLOCK: return VK_SCROLL;
+	case SDLK_PRINTSCREEN: return VK_SNAPSHOT;
+	case SDLK_KP_0: return VK_NUMPAD0; case SDLK_KP_1: return VK_NUMPAD1; case SDLK_KP_2: return VK_NUMPAD2; case SDLK_KP_3: return VK_NUMPAD3; case SDLK_KP_4: return VK_NUMPAD4;
+	case SDLK_KP_5: return VK_NUMPAD5; case SDLK_KP_6: return VK_NUMPAD6; case SDLK_KP_7: return VK_NUMPAD7; case SDLK_KP_8: return VK_NUMPAD8; case SDLK_KP_9: return VK_NUMPAD9;
+	case SDLK_KP_MULTIPLY: return VK_MULTIPLY; case SDLK_KP_PLUS: return VK_ADD; case SDLK_KP_MINUS: return VK_SUBTRACT; case SDLK_KP_PERIOD: return VK_DECIMAL; case SDLK_KP_DIVIDE: return VK_DIVIDE; case SDLK_KP_ENTER: return VK_RETURN;
+	case SDLK_SEMICOLON: return VK_OEM_1; case SDLK_EQUALS: return VK_OEM_PLUS; case SDLK_COMMA: return VK_OEM_COMMA; case SDLK_MINUS: return VK_OEM_MINUS; case SDLK_PERIOD: return VK_OEM_PERIOD;
+	case SDLK_SLASH: return VK_OEM_2; case SDLK_BACKQUOTE: return VK_OEM_3; case SDLK_LEFTBRACKET: return VK_OEM_4; case SDLK_BACKSLASH: return VK_OEM_5; case SDLK_RIGHTBRACKET: return VK_OEM_6; case SDLK_QUOTE: return VK_OEM_7;
+	}
+	if (k >= SDLK_F1 && k <= SDLK_F12) return VK_F1 + (k - SDLK_F1);
+	return 0;
+}
+void post(UINT m, WPARAM w, LPARAM l) { MSG msg = {}; msg.hwnd = g_window; msg.message = m; msg.wParam = w; msg.lParam = l; msg.time = GetTickCount(); g_queue.push_back(msg); }
+void mouseEvent(UINT m, int x, int y, DWORD data) {
+	MOUSEHOOKSTRUCTEX mh = {}; mh.pt.x = x; mh.pt.y = y; mh.hwnd = g_window; mh.mouseData = data;
+	if (g_mouseHook) g_mouseHook(0 /*HC_ACTION*/, (WPARAM)m, (LPARAM)&mh);
+}
+void pumpSDL() {
+	SDL_Event e;
+	while (SDL_PollEvent(&e)) {
+		switch (e.type) {
+		case SDL_QUIT: post(WM_CLOSE, 0, 0); break;
+		case SDL_KEYDOWN: case SDL_KEYUP: {
+			int vk = vkFromKey(e.key.keysym.sym); if (!vk) break;
+			bool alt = (e.key.keysym.mod & KMOD_ALT) != 0; bool down = e.type == SDL_KEYDOWN;
+			LPARAM l = 1 | ((LPARAM)(e.key.keysym.scancode & 0xFF) << 16) | (alt ? (LPARAM)KF_ALTDOWN << 16 : 0) | (down ? 0 : (LPARAM)1 << 31) | ((down && e.key.repeat) ? (LPARAM)1 << 30 : 0);
+			post(alt ? (down ? WM_SYSKEYDOWN : WM_SYSKEYUP) : (down ? WM_KEYDOWN : WM_KEYUP), (WPARAM)vk, l);
+			break; }
+		case SDL_TEXTINPUT: { wchar_t w[64]; int n = MultiByteToWideChar(CP_UTF8, 0, e.text.text, -1, w, 64); for (int i = 0; i < n - 1; ++i) post(WM_CHAR, (WPARAM)w[i], 1); break; }
+		case SDL_MOUSEMOTION: mouseEvent(WM_MOUSEMOVE, e.motion.x, e.motion.y, 0); break;
+		case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: {
+			bool d = e.type == SDL_MOUSEBUTTONDOWN; UINT m = 0;
+			if (e.button.button == SDL_BUTTON_LEFT) m = d ? WM_LBUTTONDOWN : WM_LBUTTONUP; else if (e.button.button == SDL_BUTTON_RIGHT) m = d ? WM_RBUTTONDOWN : WM_RBUTTONUP;
+			else if (e.button.button == SDL_BUTTON_MIDDLE) m = d ? WM_MBUTTONDOWN : WM_MBUTTONUP;
+			else if (e.button.button == SDL_BUTTON_X1 || e.button.button == SDL_BUTTON_X2) { mouseEvent(d ? WM_XBUTTONDOWN : WM_XBUTTONUP, e.button.x, e.button.y, (DWORD)(e.button.button == SDL_BUTTON_X1 ? XBUTTON1 : XBUTTON2) << 16); break; }
+			if (m) mouseEvent(m, e.button.x, e.button.y, 0); break; }
+		case SDL_MOUSEWHEEL: { int x = 0, y = 0; SDL_GetMouseState(&x, &y); mouseEvent(WM_MOUSEWHEEL, x, y, (DWORD)((int16_t)(e.wheel.y * WHEEL_DELTA)) << 16); break; }
+		case SDL_WINDOWEVENT:
+			if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) { post(WM_SETFOCUS, 0, 0); post(WM_ACTIVATEAPP, 1, 0); }
+			else if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) { post(WM_KILLFOCUS, 0, 0); post(WM_ACTIVATEAPP, 0, 0); }
+			break;
+		}
+	}
+}
+}
+
+ATOM RegisterClass(const WNDCLASS *wc) { g_wndProc = wc->lpfnWndProc; return 1; }
+HWND CreateWindowEx(DWORD, const char *, const char *title, DWORD style, int x, int y, int w, int h, HWND, HMENU, HINSTANCE, void *) {
+	if (!SDL_WasInit(SDL_INIT_VIDEO)) SDL_InitSubSystem(SDL_INIT_VIDEO);
+	Uint32 fl = SDL_WINDOW_SHOWN | ((style & WS_POPUP) ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) | SDL_WINDOW_ALLOW_HIGHDPI;
+	g_window = SDL_CreateWindow(title ? title : "JA2", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, fl);
+	if (g_window && g_wndProc) { MSG m = {}; g_wndProc(g_window, WM_CREATE, 0, 0); (void)m; }
+	SDL_StartTextInput();
+	return g_window;
+}
+BOOL ShowWindow(HWND h, int cmd) { if (!h) return FALSE; if (cmd == SW_HIDE) SDL_HideWindow((SDL_Window *)h); else if (cmd == SW_MINIMIZE) SDL_MinimizeWindow((SDL_Window *)h); else if (cmd == SW_RESTORE) SDL_RestoreWindow((SDL_Window *)h); else SDL_ShowWindow((SDL_Window *)h); return TRUE; }
+BOOL UpdateWindow(HWND) { return TRUE; }
+HWND SetFocus(HWND h) { if (h) SDL_RaiseWindow((SDL_Window *)h); return h; }
+BOOL SetForegroundWindow(HWND h) { return SetFocus(h) != nullptr; }
+HWND FindWindowEx(HWND, HWND, const char *, const char *) { return nullptr; }   // single-instance check: never finds another
+BOOL IsWindowVisible(HWND h) { return h && !(SDL_GetWindowFlags((SDL_Window *)h) & SDL_WINDOW_HIDDEN); }
+BOOL GetClientRect(HWND h, RECT *r) { int w = 0, hh = 0; if (h) SDL_GetWindowSize((SDL_Window *)h, &w, &hh); r->left = r->top = 0; r->right = w; r->bottom = hh; return TRUE; }
+BOOL ClientToScreen(HWND h, POINT *p) { int x = 0, y = 0; if (h) SDL_GetWindowPosition((SDL_Window *)h, &x, &y); p->x += x; p->y += y; return TRUE; }
+BOOL ScreenToClient(HWND h, POINT *p) { int x = 0, y = 0; if (h) SDL_GetWindowPosition((SDL_Window *)h, &x, &y); p->x -= x; p->y -= y; return TRUE; }
+BOOL GetCursorPos(POINT *p) { int x = 0, y = 0; SDL_GetGlobalMouseState(&x, &y); p->x = x; p->y = y; return TRUE; }
+BOOL AdjustWindowRectEx(RECT *, DWORD, BOOL, DWORD) { return TRUE; }
+BOOL OffsetRect(RECT *r, int dx, int dy) { r->left += dx; r->right += dx; r->top += dy; r->bottom += dy; return TRUE; }
+BOOL SetWindowPos(HWND h, HWND, int x, int y, int, int, UINT) { if (h) SDL_SetWindowPosition((SDL_Window *)h, x, y); return TRUE; }
+HCURSOR SetCursor(HCURSOR c) { return c; }   // the game draws its own software cursor
+int ShowCursor(BOOL show) { SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE); return show; }
+BOOL ClipCursor(const RECT *r) { if (g_window) SDL_SetWindowGrab(g_window, r ? SDL_TRUE : SDL_FALSE); return TRUE; }
+BOOL GetClipCursor(RECT *r) { return GetClientRect(g_window, r); }
+BOOL SetCursorPos(int x, int y) { if (g_window) { int wx = 0, wy = 0; SDL_GetWindowPosition(g_window, &wx, &wy); SDL_WarpMouseInWindow(g_window, x - wx, y - wy); } return TRUE; }
+LRESULT DefWindowProc(HWND, UINT, WPARAM, LPARAM) { return 0; }
+void PostQuitMessage(int code) { g_quitPosted = true; g_quitCode = code; }
+UINT RegisterWindowMessage(const char *name) { g_regMsgs.push_back(name); return 0xC000 + (UINT)g_regMsgs.size(); }
+int MessageBox(HWND, const char *text, const char *caption, UINT type) {
+	SDL_ShowSimpleMessageBox((type & MB_ICONERROR) ? SDL_MESSAGEBOX_ERROR : SDL_MESSAGEBOX_WARNING, caption ? caption : "", text ? text : "", g_window); return 1; }
+int MessageBoxW(HWND h, const wchar_t *text, const wchar_t *caption, UINT type) {
+	char t[2048], c[256]; WideCharToMultiByte(CP_UTF8, 0, text, -1, t, sizeof t, nullptr, nullptr); WideCharToMultiByte(CP_UTF8, 0, caption, -1, c, sizeof c, nullptr, nullptr); return MessageBox(h, t, c, type); }
+BOOL FreeConsole() { return TRUE; }
+HHOOK SetWindowsHookEx(int id, HOOKPROC fn, HINSTANCE, DWORD) { if (id == WH_MOUSE) g_mouseHook = fn; return (HHOOK)fn; }
+BOOL UnhookWindowsHookEx(HHOOK h) { if ((HOOKPROC)h == g_mouseHook) g_mouseHook = nullptr; return TRUE; }
+LRESULT CallNextHookEx(HHOOK, int, WPARAM, LPARAM) { return 0; }
+int lstrcmpiW(const wchar_t *a, const wchar_t *b) { return ja2w_wcsicmp(a, b); }
+DWORD GetModuleFileNameA(HMODULE, char *buf, DWORD n) { char *p = SDL_GetBasePath(); std::string s = p ? p : "./"; if (p) SDL_free(p); s += "JA2"; strncpy(buf, s.c_str(), n); if (n) buf[n - 1] = 0; return (DWORD)strlen(buf); }
+HMODULE GetModuleHandleW(const wchar_t *) { return (HMODULE)1; }
+const wchar_t *GetCommandLineW() { static const wchar_t cmd[] = L"JA2"; return cmd; }   // TODO: forward argv from main()
+HINSTANCE ShellExecuteA(HWND, const char *, const char *, const char *, const char *, int) { return nullptr; }
+void *AddVectoredExceptionHandler(ULONG, PVECTORED_EXCEPTION_HANDLER_T) { return nullptr; }   // crash reporter disabled on macOS
+
+BOOL PeekMessage(MSG *m, HWND, UINT, UINT, UINT flags) {
+	if (g_queue.empty()) pumpSDL();
+	if (g_queue.empty()) { if (g_quitPosted) { *m = MSG{}; m->message = WM_QUIT; m->wParam = (WPARAM)g_quitCode; return TRUE; } return FALSE; }
+	*m = g_queue.front(); if (flags & PM_REMOVE) g_queue.pop_front(); return TRUE;
+}
+BOOL GetMessage(MSG *m, HWND, UINT, UINT) {
+	for (;;) {
+		if (PeekMessage(m, nullptr, 0, 0, PM_REMOVE)) return m->message != WM_QUIT;
+		SDL_Delay(1);
+	}
+}
+BOOL TranslateMessage(const MSG *) { return TRUE; }
+LRESULT DispatchMessage(const MSG *m) { return g_wndProc ? g_wndProc(m->hwnd, m->message, m->wParam, m->lParam) : 0; }
 #endif

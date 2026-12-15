@@ -234,7 +234,7 @@ typedef struct tagRGBQUAD { uint8_t rgbBlue, rgbGreen, rgbRed, rgbReserved; } RG
 typedef struct tagWAVEFORMATEX { WORD wFormatTag, nChannels; DWORD nSamplesPerSec, nAvgBytesPerSec; WORD nBlockAlign, wBitsPerSample, cbSize; } WAVEFORMATEX, *LPWAVEFORMATEX;
 typedef struct tagMSG { HWND hwnd; UINT message; WPARAM wParam; LPARAM lParam; DWORD time; POINT pt; } MSG, *LPMSG;
 typedef struct tagMOUSEHOOKSTRUCT { POINT pt; HWND hwnd; UINT wHitTestCode; ULONG_PTR dwExtraInfo; } MOUSEHOOKSTRUCT;
-typedef struct tagMOUSEHOOKSTRUCTEX { MOUSEHOOKSTRUCT; DWORD mouseData; } MOUSEHOOKSTRUCTEX;
+typedef struct tagMOUSEHOOKSTRUCTEX { POINT pt; HWND hwnd; UINT wHitTestCode; ULONG_PTR dwExtraInfo; DWORD mouseData; } MOUSEHOOKSTRUCTEX;
 typedef struct _MEMORYSTATUS { DWORD dwLength, dwMemoryLoad; size_t dwTotalPhys, dwAvailPhys, dwTotalPageFile, dwAvailPageFile, dwTotalVirtual, dwAvailVirtual; } MEMORYSTATUS, *LPMEMORYSTATUS;
 typedef struct _OSVERSIONINFO { DWORD dwOSVersionInfoSize, dwMajorVersion, dwMinorVersion, dwBuildNumber, dwPlatformId; char szCSDVersion[128]; } OSVERSIONINFO;
 typedef std::recursive_mutex *CRITICAL_SECTION_IMPL;
@@ -390,5 +390,10 @@ HANDLE CreateThread(void *, size_t, LPTHREAD_START_ROUTINE, LPVOID, DWORD, DWORD
 #define GHND 0x42
 #endif
 
+#ifdef __cplusplus
+#include "compat/win_window.h"
+// RAII replacement for SEH __try/__finally pairs that only release a critical section
+struct Ja2CsLeave { CRITICAL_SECTION *cs; explicit Ja2CsLeave(CRITICAL_SECTION *c) : cs(c) {} ~Ja2CsLeave() { LeaveCriticalSection(cs); } };
+#endif
 #endif // JA2_MACOS
 #endif // JA2_WIN_COMPAT_H

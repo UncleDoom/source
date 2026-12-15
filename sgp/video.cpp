@@ -241,7 +241,11 @@ BOOLEAN InitializeVideoManager(HINSTANCE hInstance, UINT16 usCommandShow, void *
 	WindowClass.cbClsExtra = 0;
 	WindowClass.cbWndExtra = 0;
 	WindowClass.hInstance = hInstance;
+	#ifdef JA2_MACOS
+	WindowClass.hIcon = NULL;
+#else
 	WindowClass.hIcon = LoadIcon(hInstance,	MAKEINTRESOURCE( IDI_ICON1 ) );
+#endif
 	WindowClass.hCursor = NULL;
 	WindowClass.hbrBackground = NULL;
 	WindowClass.lpszMenuName = NULL;

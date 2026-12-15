@@ -1,5 +1,8 @@
 if(APPLE)
 set(sgpPlatformSrc "${CMAKE_CURRENT_SOURCE_DIR}/macos_platform.cpp")
+set(sgpWinFontSrc "${CMAKE_CURRENT_SOURCE_DIR}/WinFont stub.cpp")
+else()
+set(sgpWinFontSrc "${CMAKE_CURRENT_SOURCE_DIR}/WinFont.cpp")
 endif()
 set(sgpSrc
 "${CMAKE_CURRENT_SOURCE_DIR}/BufferMan.cpp"
@@ -34,6 +37,6 @@ set(sgpSrc
 "${CMAKE_CURRENT_SOURCE_DIR}/vobject.cpp"
 "${CMAKE_CURRENT_SOURCE_DIR}/vobject_blitters.cpp"
 "${CMAKE_CURRENT_SOURCE_DIR}/vsurface.cpp"
-"${CMAKE_CURRENT_SOURCE_DIR}/WinFont.cpp"
+${sgpWinFontSrc}
 ${sgpPlatformSrc}
 PARENT_SCOPE)

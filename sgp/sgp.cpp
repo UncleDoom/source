@@ -28,7 +28,9 @@
 #include <excpt.h>
 #include "INIReader.h"
 #include "connect.h"
+#ifndef JA2_MACOS
 #include "wine.h"
+#endif
 #include "Intro.h"
 #include <Music Control.h>
 #include <language.hpp>
@@ -738,7 +740,11 @@ int PASCAL WinMain(HINSTANCE hInstance,	HINSTANCE hPrevInstance, LPSTR pCommandL
 	UINT32			uiTimer = 0;
 
 	// Make sure the game works out of the box on Linux/macOS/Android (WINE)
+#ifdef JA2_MACOS
+	if (false)
+#else
 	if (wine_add_dll_overrides())
+#endif
 	{
 		/* newly added dll overrides only work after a restart */
 		char exe_path[MAX_PATH] = { 0 };
@@ -948,7 +954,11 @@ void GetRuntimeSettings( )
 	int		iMaximize;
 
 	/* Detect cnc-ddraw and disable windowed mode */
+#ifdef JA2_MACOS
+	BOOL bCncDdraw = FALSE;
+#else
 	BOOL bCncDdraw = GetProcAddress(GetModuleHandleW(L"ddraw.dll"), "GameHandlesClose") != NULL;
+#endif
 	
 	vfs::PropertyContainer oProps;
 	oProps.initFromIniFile(GAME_INI_FILE);
@@ -1403,6 +1413,20 @@ static bool CallGameLoop(bool wait)
 			return false;
 	}
 
+#ifdef JA2_MACOS
+	{
+		Ja2CsLeave csGuard(&gcsGameLoop);
+		try
+		{
+			SGPGameLoop();
+			numUnsuccessfulTries = 0;
+		}
+		catch (...)
+		{
+			++numUnsuccessfulTries;
+		}
+	}
+#else
 	__try
 	{
 		__try
@@ -1418,6 +1442,8 @@ static bool CallGameLoop(bool wait)
 	{
 		LeaveCriticalSection(&gcsGameLoop);
 	}
+
+#endif
 
 	// Give it several attempts to recover from random exceptions and to display error screen
 	if (numUnsuccessfulTries > 5)

@@ -2,7 +2,11 @@
 #define _CINEMATICS_BINK__H_
 
 
+#ifdef JA2_MACOS
+typedef void *HBINK;   // Bink has no macOS library: see "Cinematics Bink stub.cpp"
+#else
 #include "bink.h"
+#endif
 
 
 

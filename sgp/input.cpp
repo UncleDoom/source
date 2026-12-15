@@ -448,11 +448,16 @@ void InternalQueueEvent(UINT16 ubInputEvent, UINT32 usParam, UINT32 uiParam)
 void QueueEvent(UINT16 ubInputEvent, UINT32 usParam, UINT32 uiParam)
 {
 	EnterCriticalSection(&gcsInputQueueLock);
+#ifdef JA2_MACOS
+	Ja2CsLeave csGuard(&gcsInputQueueLock);
+	InternalQueueEvent(ubInputEvent, usParam, uiParam);
+#else
 	__try {
 		InternalQueueEvent(ubInputEvent, usParam, uiParam);
 	}__finally {
 		LeaveCriticalSection(&gcsInputQueueLock);
 	}
+#endif
 }
 
 BOOLEAN DequeueSpecificEvent(InputAtom *Event, UINT32 uiMaskFlags )
@@ -461,7 +466,11 @@ BOOLEAN DequeueSpecificEvent(InputAtom *Event, UINT32 uiMaskFlags )
 
     BOOLEAN result = FALSE;
 
+#ifdef JA2_MACOS
+	Ja2CsLeave csGuard(&gcsInputQueueLock);
+#else
 	__try
+#endif
 	{
 		// Is there an event to dequeue
 		if (gusQueueCount > 0)
@@ -475,10 +484,12 @@ BOOLEAN DequeueSpecificEvent(InputAtom *Event, UINT32 uiMaskFlags )
 			}
 		}
 	}
+#ifndef JA2_MACOS
 	__finally
 	{
 		LeaveCriticalSection(&gcsInputQueueLock);
 	}
+#endif
 
     return result;
 }
@@ -518,6 +529,11 @@ BOOLEAN InternalDequeueEvent(InputAtom *Event)
 BOOLEAN DequeueEvent(InputAtom *Event)
 {
     BOOLEAN result = FALSE;
+#ifdef JA2_MACOS
+	EnterCriticalSection(&gcsInputQueueLock);
+	Ja2CsLeave csGuard(&gcsInputQueueLock);
+	result = InternalDequeueEvent(Event);
+#else
 	__try
 	{
 		EnterCriticalSection(&gcsInputQueueLock);
@@ -527,6 +543,7 @@ BOOLEAN DequeueEvent(InputAtom *Event)
 	{
 		LeaveCriticalSection(&gcsInputQueueLock);
 	}
+#endif
 
 	return result;
 }
