@@ -935,115 +935,49 @@ BOOLEAN CheckVideoObjectScreenCoordinateInData( HVOBJECT hSrcVObject, UINT16 usI
 
 	SrcPtr= (UINT8 *)hSrcVObject->pPixData + uiOffset;
 
-	__asm {
+	{
+		const UINT8 *pSrc = SrcPtr;
+		INT32 iPos = iStartPos;
 
-		mov		esi, SrcPtr
-		mov		edi, iStartPos
-		xor		eax, eax
-		xor		ebx, ebx
-		xor		ecx, ecx
+		for (;;)
+		{
+			UINT8 ubCount = *pSrc++;
 
-BlitDispatch:
+			if ( ubCount & 0x80 )
+			{
+				iPos += (INT32)(ubCount & 0x7F);
+				continue;
+			}
 
-		mov		cl, [esi]
-		inc		esi
-		or		cl, cl
-		js		BlitTransparent
-		jz		BlitDoneLine
+			if ( ubCount == 0 )
+			{
+				// End of scanline: stop once we have passed the test position
+				if ( iPos >= iTestPos )
+					break;
 
-//BlitNonTransLoop:
+				usHeight--;
+				if ( usHeight == 0 )
+					break;
+				continue;
+			}
 
-		clc
-		rcr		cl, 1
-		jnc		BlitNTL2
-
-		inc		esi
-
-		// Check
-		cmp		edi, iTestPos
-		je		BlitFound
-		add		edi, 1
-
-
-BlitNTL2:
-		clc
-		rcr		cl, 1
-		jnc		BlitNTL3
-
-		add		esi, 2
-
-		// Check
-		cmp		edi, iTestPos
-		je		BlitFound
-		add		edi, 1
-
-		// Check
-		cmp		edi, iTestPos
-		je		BlitFound
-		add		edi, 1
-
-
-BlitNTL3:
-
-		or		cl, cl
-		jz		BlitDispatch
-
-		xor		ebx, ebx
-
-BlitNTL4:
-
-		add		esi, 4
-
-		// Check
-		cmp		edi, iTestPos
-		je		BlitFound
-		add		edi, 1
-
-		// Check
-		cmp		edi, iTestPos
-		je		BlitFound
-		add		edi, 1
-
-		// Check
-		cmp		edi, iTestPos
-		je		BlitFound
-		add		edi, 1
-
-		// Check
-		cmp		edi, iTestPos
-		je		BlitFound
-		add		edi, 1
-
-		dec		cl
-		jnz		BlitNTL4
-
-		jmp		BlitDispatch
-
-BlitTransparent:
-
-		and		ecx, 07fH
-//		shl		ecx, 1
-		add		edi, ecx
-		jmp		BlitDispatch
-
-
-BlitDoneLine:
-
-// Here check if we have passed!
-		cmp		edi, iTestPos
-		jge		BlitDone
-
-		dec		usHeight
-		jz		BlitDone
-//		add		edi, LineSkip
-		jmp		BlitDispatch
-
-
-BlitFound:
-
-		mov		fDataFound, 1
-
-BlitDone:
+			bool fFound = false;
+			for ( UINT8 i = 0; i < ubCount; i++ )
+			{
+				if ( iPos == iTestPos )
+				{
+					fFound = true;
+					break;
+				}
+				iPos++;
+			}
+			if ( fFound )
+			{
+				fDataFound = 1;
+				break;
+			}
+			pSrc += ubCount;
+		}
 	}
 
 	return(fDataFound);

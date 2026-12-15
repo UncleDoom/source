@@ -12,8 +12,9 @@
 # The lists are not comparable by length: clang-cl /W3 is clang's own -Wall,
 # which is already broader than MSVC /W4.
 
-# clang-cl also sets MSVC, so it has to be tested first.
-if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")   # clang-cl
+if(APPLE)
+  # warnings are silenced wholesale in the root CMakeLists (-Wno-everything) for the macOS port
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")   # clang-cl (also sets MSVC, so it is tested first)
   # Pinned so the baseline doesn't drift with the clang release.
   add_compile_options(/W3 /WX
     -Wno-writable-strings                          # 292823 string literal to char*
