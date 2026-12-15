@@ -7004,7 +7004,7 @@ void SeperateItems()
 						LBENODE * lbePtr = gWorldItems[uiLoop].object.GetLBEPointer(x);
 
 						for (auto lbeInvIter = lbePtr->inv.begin(); lbeInvIter != lbePtr->inv.end(); lbeInvIter++) {
-							OBJECTTYPE * LBEStack = lbeInvIter._Ptr;
+							OBJECTTYPE * LBEStack = (&*lbeInvIter);
 							
 							if (LBEStack->usItem != 0 && LBEStack->exists()) {
 								AddItemToPool(gWorldItems[uiLoop].sGridNo, LBEStack, 1, gWorldItems[uiLoop].ubLevel, WORLD_ITEM_REACHABLE, -1);

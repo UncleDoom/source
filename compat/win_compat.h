@@ -147,6 +147,8 @@ typedef union _LARGE_INTEGER {
 extern "C++" {
 inline DWORD GetTickCount() { using namespace std::chrono; return (DWORD)duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count(); }
 inline DWORD timeGetTime() { return GetTickCount(); }
+#ifndef YieldProcessor
+#endif
 inline void Sleep(DWORD ms) { usleep(ms * 1000u); }
 // UTF-8 -> UTF-16 (2-byte wchar_t); returns number of units written incl. terminator when cb == -1
 inline int MultiByteToWideChar(UINT cp, DWORD, const char *s, int cb, wchar_t *d, int cap) {
@@ -253,6 +255,8 @@ typedef struct _WIN32_FIND_DATAA { DWORD dwFileAttributes; FILETIME ftCreationTi
 #define INFINITE 0xFFFFFFFFu
 #define WAIT_OBJECT_0 0
 #define WAIT_ABANDONED 0x80
+#define WAIT_ABANDONED_0 0x80
+#define MAXIMUM_WAIT_OBJECTS 64
 #define WAIT_TIMEOUT 0x102
 #define WAIT_FAILED 0xFFFFFFFFu
 #define MEM_COMMIT 0x1000
@@ -326,6 +330,60 @@ void InitializeCriticalSection(CRITICAL_SECTION *);
 void DeleteCriticalSection(CRITICAL_SECTION *);
 void EnterCriticalSection(CRITICAL_SECTION *);
 void LeaveCriticalSection(CRITICAL_SECTION *);
+}
+
+#include "compat/win_vk.h"
+#define ERROR_INSUFFICIENT_BUFFER 122
+#define HEAP_ZERO_MEMORY 8
+#define GMEM_DDESHARE 0x2000
+#define VER_PLATFORM_WIN32s 0
+#define VER_PLATFORM_WIN32_WINDOWS 1
+#define VER_PLATFORM_WIN32_NT 2
+#define EXCEPTION_ACCESS_VIOLATION 0xC0000005u
+#define EXCEPTION_CONTINUE_SEARCH 0
+#define CLR_INVALID 0xFFFFFFFFu
+#define RDH_RECTANGLES 1
+#define LPTR 0x40
+#define __try try
+#define __except(x) catch(...)
+#define LF_FACESIZE 32
+#define YieldProcessor() ((void)0)
+#define TIME_PERIODIC 1
+#define TIMERR_NOERROR 0
+typedef void VOID;
+typedef UINT MMRESULT;
+typedef struct timecaps_tag { UINT wPeriodMin, wPeriodMax; } TIMECAPS;
+typedef void (*LPTIMECALLBACK)(UINT, UINT, DWORD, DWORD, DWORD);   // DWORD (not DWORD_PTR): matches the game's callbacks
+typedef void (*TIMERPROC)(HWND, UINT, UINT_PTR, DWORD);
+typedef DWORD (*LPTHREAD_START_ROUTINE)(LPVOID);
+typedef struct HRSRC__ *HRSRC;
+extern "C++" {
+DWORD GetLastError();
+HANDLE HeapAlloc(HANDLE, DWORD, size_t);
+BOOL HeapFree(HANDLE, DWORD, void *);
+HANDLE FindFirstFile(const char *, WIN32_FIND_DATA *);
+BOOL FindNextFile(HANDLE, WIN32_FIND_DATA *);
+BOOL FindClose(HANDLE);
+void _splitpath(const char *, char *drive, char *dir, char *fname, char *ext);
+BOOL SetEvent(HANDLE);
+HANDLE CreateEvent(void *, BOOL, BOOL, const char *);
+BOOL KillTimer(HWND, UINT_PTR);
+void *VirtualAlloc(void *, size_t, DWORD, DWORD);
+BOOL VirtualFree(void *, size_t, DWORD);
+MMRESULT timeGetDevCaps(TIMECAPS *, UINT);
+MMRESULT timeBeginPeriod(UINT);
+MMRESULT timeEndPeriod(UINT);
+MMRESULT timeSetEvent(UINT, UINT, LPTIMECALLBACK, DWORD, UINT);
+UINT_PTR SetTimer(HWND, UINT_PTR, UINT, TIMERPROC);
+void _makepath(char *, const char *, const char *, const char *, const char *);
+SHORT GetAsyncKeyState(int);
+SHORT GetKeyState(int);
+DWORD WaitForMultipleObjects(DWORD, const HANDLE *, BOOL, DWORD);
+DWORD WaitForMultipleObjectsEx(DWORD, const HANDLE *, BOOL, DWORD, BOOL);
+BOOL TryEnterCriticalSection(CRITICAL_SECTION *);
+DWORD GetCurrentThreadId();
+MMRESULT timeKillEvent(UINT);
+HANDLE CreateThread(void *, size_t, LPTHREAD_START_ROUTINE, LPVOID, DWORD, DWORD *);
 }
 #define GMEM_MOVEABLE 2
 #define GMEM_ZEROINIT 0x40

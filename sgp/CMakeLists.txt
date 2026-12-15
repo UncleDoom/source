@@ -1,3 +1,6 @@
+if(APPLE)
+set(sgpPlatformSrc "${CMAKE_CURRENT_SOURCE_DIR}/macos_platform.cpp")
+endif()
 set(sgpSrc
 "${CMAKE_CURRENT_SOURCE_DIR}/BufferMan.cpp"
 "${CMAKE_CURRENT_SOURCE_DIR}/Button Sound Control.cpp"
@@ -32,4 +35,5 @@ set(sgpSrc
 "${CMAKE_CURRENT_SOURCE_DIR}/vobject_blitters.cpp"
 "${CMAKE_CURRENT_SOURCE_DIR}/vsurface.cpp"
 "${CMAKE_CURRENT_SOURCE_DIR}/WinFont.cpp"
+${sgpPlatformSrc}
 PARENT_SCOPE)
