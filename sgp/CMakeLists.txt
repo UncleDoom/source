@@ -1,5 +1,6 @@
 if(APPLE)
-set(sgpPlatformSrc "${CMAKE_CURRENT_SOURCE_DIR}/macos_platform.cpp")
+set(sgpPlatformSrc "${CMAKE_CURRENT_SOURCE_DIR}/macos_platform.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/fmod_sdl.cpp" "${CMAKE_SOURCE_DIR}/ext/stb/stb_vorbis.c")
+set_source_files_properties("${CMAKE_SOURCE_DIR}/ext/stb/stb_vorbis.c" PROPERTIES COMPILE_OPTIONS "-w")
 set(sgpWinFontSrc "${CMAKE_CURRENT_SOURCE_DIR}/WinFont stub.cpp")
 else()
 set(sgpWinFontSrc "${CMAKE_CURRENT_SOURCE_DIR}/WinFont.cpp")

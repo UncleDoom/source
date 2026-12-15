@@ -314,4 +314,17 @@ BOOL GetMessage(MSG *m, HWND, UINT, UINT) {
 }
 BOOL TranslateMessage(const MSG *) { return TRUE; }
 LRESULT DispatchMessage(const MSG *m) { return g_wndProc ? g_wndProc(m->hwnd, m->message, m->wParam, m->lParam) : 0; }
+
+// ---------- crash reporting: disabled on macOS (it parses PDBs and uses SEH) ----------
+#include "crash_report.h"
+namespace sgp {
+void raiseAssertException(unsigned, const char *, const char *) {}
+void writeExceptionBacktrace(_EXCEPTION_POINTERS *) {}
+void setCrashBuildId(const char *) {}
+const char *crashBuildId() { return ""; }
+unsigned long imageFingerprint() { return 0; }
+const wchar_t *crashReportMessage() { return nullptr; }
+void setCrashUserHandle(const wchar_t *) {}
+void processCrashTelemetry(const wchar_t *) {}
+}
 #endif

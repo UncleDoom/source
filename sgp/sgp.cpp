@@ -1452,3 +1452,11 @@ static bool CallGameLoop(bool wait)
 	return true;
 }
 
+#ifdef JA2_MACOS
+int main(int argc, char **argv)
+{
+	// TODO: forward argv to GetCommandLineW()
+	(void)argc; (void)argv;
+	return WinMain(NULL, NULL, (LPSTR)"", 1);
+}
+#endif
