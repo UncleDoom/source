@@ -301,7 +301,10 @@ const wchar_t *GetCommandLineW() { static const wchar_t cmd[] = L"JA2"; return c
 HINSTANCE ShellExecuteA(HWND, const char *, const char *, const char *, const char *, int) { return nullptr; }
 void *AddVectoredExceptionHandler(ULONG, PVECTORED_EXCEPTION_HANDLER_T) { return nullptr; }   // crash reporter disabled on macOS
 
+extern "C++" void ja2_PresentIfDirty();
+SDL_Window *ja2_GetSDLWindow() { return g_window; }
 BOOL PeekMessage(MSG *m, HWND, UINT, UINT, UINT flags) {
+	ja2_PresentIfDirty();
 	if (g_queue.empty()) pumpSDL();
 	if (g_queue.empty()) { if (g_quitPosted) { *m = MSG{}; m->message = WM_QUIT; m->wParam = (WPARAM)g_quitCode; return TRUE; } return FALSE; }
 	*m = g_queue.front(); if (flags & PM_REMOVE) g_queue.pop_front(); return TRUE;

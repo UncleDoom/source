@@ -381,7 +381,7 @@ typedef struct popbox PopUpBox;
 typedef PopUpBox *PopUpBoxPtr;
 
 // TABLES
-RGBCOLOR GlowColorsA[]={
+static RGBCOLOR GlowColorsA[]={
 	{0,0,0},
 	{25,0,0},
 	{50,0,0},

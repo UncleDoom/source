@@ -300,6 +300,7 @@ foreach(app IN LISTS ApplicationTargets)
   if(APPLE)
     add_executable(${exe} sgp/sgp.cpp Multiplayer/mp_stub.cpp)
     target_link_libraries(${exe} PRIVATE ${Ja2_Libraries})
+    set_target_properties(${exe} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
   else()
   add_executable(${exe} WIN32
     sgp/sgp.cpp
