@@ -26,6 +26,10 @@ BOOLEAN	SET_ERROR( const STR8 String, ...)
 	va_start(ArgPtr, String);
 	vsprintf( gubErrorText, String, ArgPtr);
 	va_end(ArgPtr);
+#ifdef JA2_MACOS
+	// Also to stderr (terminal, or ja2_macos.log when not started from one)
+	fprintf( stderr, "JA2 RUNTIME ERROR: %s\n", gubErrorText );
+#endif
 
 	SetPendingNewScreen( ERROR_SCREEN );
 

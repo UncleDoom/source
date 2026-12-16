@@ -402,6 +402,9 @@ void _FailMessage(const char* message, unsigned lineNum, const char * functionNa
 		OutputDebugString( outputString.str().c_str() );
 	
 	DbgMessage( TOPIC_GAME, DBG_LEVEL_1, outputString.str().c_str());
+#ifdef JA2_MACOS
+	fprintf( stderr, "JA2 %s%s%s\n", basicInformation.str().c_str(), message ? ": " : "", message ? message : "" );
+#endif
 
 	//This will actually bring up a screen that prints out the assert message
 	//until the user hits esc or alt-x.
@@ -500,6 +503,10 @@ void _ExceptionMessage( sgp::Exception &ex )
 		exd.file = (*it).file;
 		exd.line = (*it).line;
 		g_ExceptionList.push_back(exd);
+#ifdef JA2_MACOS
+		fprintf(stderr, "JA2 RUNTIME ERROR: %s\n    at %s:%u in %s\n", exd.message.utf8().c_str(),
+			exd.file.utf8().c_str(), (unsigned)exd.line, exd.function.utf8().c_str());
+#endif
 	}
 	FailFromExceptionList();
 }
@@ -516,6 +523,10 @@ void _ExceptionMessage( vfs::Exception &ex )
 		exd.file = (*it).file;
 		exd.line = (*it).line;
 		g_ExceptionList.push_back(exd);
+#ifdef JA2_MACOS
+		fprintf(stderr, "JA2 RUNTIME ERROR: %s\n    at %s:%u in %s\n", exd.message.utf8().c_str(),
+			exd.file.utf8().c_str(), (unsigned)exd.line, exd.function.utf8().c_str());
+#endif
 	}
 	FailFromExceptionList();
 }
