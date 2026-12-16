@@ -1462,10 +1462,10 @@ static bool CallGameLoop(bool wait)
 
 #ifdef JA2_MACOS
 #include <unistd.h>
+void JA2MacSetCommandLine(int argc, char **argv);
 int main(int argc, char **argv)
 {
-	// TODO: forward argv to GetCommandLineW()
-	(void)argc; (void)argv;
+	JA2MacSetCommandLine(argc, argv); // for GetCommandLineW(): -KEY=value overrides [Ja2 Settings], --skip-intro
 	// Not started from a terminal (Finder, open): keep diagnostics (crash backtraces, exceptions) in ja2_macos.log
 	if (!isatty(2)) { freopen("ja2_macos.log", "w", stderr); setvbuf(stderr, NULL, _IONBF, 0); }
 	return WinMain(NULL, NULL, (LPSTR)"", 1);

@@ -380,7 +380,22 @@ LRESULT CallNextHookEx(HHOOK, int, WPARAM, LPARAM) { return 0; }
 int lstrcmpiW(const wchar_t *a, const wchar_t *b) { return ja2w_wcsicmp(a, b); }
 DWORD GetModuleFileNameA(HMODULE, char *buf, DWORD n) { char *p = SDL_GetBasePath(); std::string s = p ? p : "./"; if (p) SDL_free(p); s += "JA2"; strncpy(buf, s.c_str(), n); if (n) buf[n - 1] = 0; return (DWORD)strlen(buf); }
 HMODULE GetModuleHandleW(const wchar_t *) { return (HMODULE)1; }
-const wchar_t *GetCommandLineW() { static const wchar_t cmd[] = L"JA2"; return cmd; }   // TODO: forward argv from main()
+// The command line as Windows would give it: arguments joined with spaces, quoted when they contain a space. main()
+// stores it; "-KEY=value" arguments then override the [Ja2 Settings] in Ja2.ini (sgp.cpp, PopulateSectionFromCommandLine).
+// "--skip-intro" is a shorthand for "-PLAY_INTRO=0" (no logo and intro videos).
+static std::wstring g_commandLine = L"JA2";
+void JA2MacSetCommandLine(int argc, char **argv) {
+	std::wstring cmd = L"JA2";
+	for (int i = 1; i < argc; ++i) {
+		std::string a = argv[i];
+		if (a == "--skip-intro") a = "-PLAY_INTRO=0";
+		wchar_t w[1024]; const int n = MultiByteToWideChar(CP_UTF8, 0, a.c_str(), -1, w, 1024); if (n <= 0) continue;
+		const bool quote = a.find(' ') != std::string::npos;
+		cmd += L' '; if (quote) cmd += L'"'; cmd += w; if (quote) cmd += L'"';
+	}
+	g_commandLine = cmd;
+}
+const wchar_t *GetCommandLineW() { return g_commandLine.c_str(); }
 HINSTANCE ShellExecuteA(HWND, const char *, const char *, const char *, const char *, int) { return nullptr; }
 void *AddVectoredExceptionHandler(ULONG, PVECTORED_EXCEPTION_HANDLER_T) { return nullptr; }   // crash reporter disabled on macOS
 
