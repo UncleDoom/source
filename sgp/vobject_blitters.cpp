@@ -22,6 +22,99 @@ unsigned short blendWithAlpha(unsigned int rgb565New, unsigned int rgb565Old, un
 	float alphaF;
 	unsigned short oldR, oldG, oldB, newR, newG, newB, outR, outG, outB;
 	unsigned short alphaC = (unsigned short)alpha;
+#ifdef JA2_INLINE_ASM
+	__asm {
+		xor		ebx, ebx
+		xor		ecx, ecx
+		mov		ecx, rgb565Old
+		xor		eax, eax
+		xor		edx, edx
+		mov		ax, cx
+		shr		ax, 11
+		xor ah, ah
+		mov		oldR, ax
+		xor		edx, edx
+		mov		ax, cx
+		and		ax, 0x7e0
+		shr		ax, 5
+		xor ah, ah
+		mov		oldG, ax
+		xor		edx, edx
+		mov		ax, cx
+		and		ax, 0x1f
+		xor ah, ah
+		mov		oldB, ax
+		xor		ebx, ebx
+		xor		ecx, ecx
+		mov		ecx, rgb565New
+		xor		eax, eax
+		xor		edx, edx
+		mov		ax, cx
+		shr		ax, 11
+		xor ah, ah
+		mov		newR, ax
+		xor		edx, edx
+		mov		ax, cx
+		and		ax, 0x7e0
+		shr		ax, 5
+		xor ah, ah
+		mov		newG, ax
+		xor		edx, edx
+		mov		ax, cx
+		and		ax, 0x1f
+		xor ah, ah
+		mov		newB, ax
+		fld1
+		fild	alphaC
+		fild	maxChar
+		fdiv
+		fst		alphaF
+		fsub
+		fild	oldR
+		fmul
+		fild	newR
+		fld		alphaF
+		fmul
+		fadd
+		fistp	outR
+		fld1
+		fild	alphaC
+		fild	maxChar
+		fdiv
+		fst		alphaF
+		fsub
+		fild	oldG
+		fmul
+		fild	newG
+		fld		alphaF
+		fmul
+		fadd
+		fistp	outG
+		fld1
+		fild	alphaC
+		fild	maxChar
+		fdiv
+		fst		alphaF
+		fsub
+		fild	oldB
+		fmul
+		fild	newB
+		fld		alphaF
+		fmul
+		fadd
+		fistp	outB
+		xor		eax, eax
+		xor		ebx, ebx
+		mov		ax, outB
+		mov		bx, outG
+		shl		bx, 5
+		add		eax, ebx
+		mov		bx, outR
+		shl		bx, 11
+		add		eax, ebx
+		mov		value, ax
+	}
+#else
 	{
 		oldR = (unsigned short)((rgb565Old & 0xFFFF) >> 11);
 		oldG = (unsigned short)((rgb565Old & 0x7e0) >> 5);
@@ -37,6 +130,7 @@ unsigned short blendWithAlpha(unsigned int rgb565New, unsigned int rgb565Old, un
 		outB = (unsigned short)(short)nearbyint(inv * oldB + (double)newB * alphaF);
 		value = (unsigned short)(outB + (outG << 5) + (outR << 11));
 	}
+#endif
 	return value;
 }
 
@@ -282,6 +376,192 @@ INT32		ClipX1, ClipY1, ClipX2, ClipY2;
 	p16BPPPalette = hSrcVObject->pShadeCurrent;
 	LineSkip=(uiDestPitchBYTES-(BlitLength*2));
 
+#ifdef JA2_INLINE_ASM
+	__asm {
+
+		mov		esi, SrcPtr
+		mov		edi, DestPtr
+		mov		edx, p16BPPPalette
+		xor		eax, eax
+		mov		ebx, ZPtr
+		xor		ecx, ecx
+
+		cmp		TopSkip, 0							// check for nothing clipped on top
+		je		LeftSkipSetup
+
+TopSkipLoop:										// Skips the number of lines clipped at the top
+
+		mov		cl, [esi]
+		inc		esi
+		or		cl, cl
+		js		TopSkipLoop
+		jz		TSEndLine
+
+		add		esi, ecx
+		add		esi, ecx
+		jmp		TopSkipLoop
+
+TSEndLine:
+		dec		TopSkip
+		jnz		TopSkipLoop
+
+LeftSkipSetup:
+
+		mov		Unblitted, 0
+		mov		eax, LeftSkip
+		mov		LSCount, eax
+		or		eax, eax
+		jz		BlitLineSetup
+
+LeftSkipLoop:
+
+		mov		cl, [esi]
+		inc		esi
+
+		or		cl, cl
+		js		LSTrans
+
+		cmp		ecx, LSCount
+		je		LSSkip2								// if equal, skip whole, and start blit with new run
+		jb		LSSkip1								// if less, skip whole thing
+
+		add		esi, LSCount							// skip partial run, jump into normal loop for rest
+		add		esi, LSCount							// skip partial run, jump into normal loop for rest
+		sub		ecx, LSCount
+		mov		eax, BlitLength
+		mov		LSCount, eax
+		mov		Unblitted, 0
+		jmp		BlitNonTransLoop
+
+LSSkip2:
+		add		esi, ecx							// skip whole run, and start blit with new run
+		add		esi, ecx							// skip whole run, and start blit with new run
+		jmp		BlitLineSetup
+
+
+LSSkip1:
+		add		esi, ecx							// skip whole run, continue skipping
+		add		esi, ecx							// skip whole run, continue skipping
+		sub		LSCount, ecx
+		jmp		LeftSkipLoop
+
+
+LSTrans:
+		and		ecx, 07fH
+		cmp		ecx, LSCount
+		je		BlitLineSetup					// if equal, skip whole, and start blit with new run
+		jb		LSTrans1							// if less, skip whole thing
+
+		sub		ecx, LSCount							// skip partial run, jump into normal loop for rest
+		mov		eax, BlitLength
+		mov		LSCount, eax
+		mov		Unblitted, 0
+		jmp		BlitTransparent
+
+
+LSTrans1:
+		sub		LSCount, ecx							// skip whole run, continue skipping
+		jmp		LeftSkipLoop
+
+
+BlitLineSetup:									// Does any actual blitting (trans/non) for the line
+		mov		eax, BlitLength
+		mov		LSCount, eax
+		mov		Unblitted, 0
+
+BlitDispatch:
+
+		cmp		LSCount, 0							// Check to see if we're done blitting
+		je		RightSkipLoop
+
+		mov		cl, [esi]
+		inc		esi
+		or		cl, cl
+		js		BlitTransparent
+
+BlitNonTransLoop:								// blit non-transparent pixels
+
+		cmp		ecx, LSCount
+		jbe		BNTrans1
+
+		sub		ecx, LSCount
+		mov		Unblitted, ecx
+		mov		ecx, LSCount
+
+BNTrans1:
+		sub		LSCount, ecx
+
+BlitNTL1:
+
+		mov		ax, [ebx]
+		cmp		ax, usZValue
+		ja		BlitNTL2
+
+		mov		ax, usZValue
+		mov		[ebx], ax
+
+		xor		eax, eax
+
+		mov		ax, [esi]
+		mov		[edi], ax
+
+BlitNTL2:
+		add		esi, 2
+		add		edi, 2
+		add		ebx, 2
+		dec		cl
+		jnz		BlitNTL1
+
+//BlitLineEnd:
+		add		esi, Unblitted
+		add		esi, Unblitted
+		jmp		BlitDispatch
+
+BlitTransparent:											// skip transparent pixels
+
+		and		ecx, 07fH
+		cmp		ecx, LSCount
+		jbe		BTrans1
+
+		mov		ecx, LSCount
+
+BTrans1:
+
+		sub		LSCount, ecx
+//		shl		ecx, 1
+		add	ecx, ecx
+		add		edi, ecx
+		add		ebx, ecx
+		jmp		BlitDispatch
+
+
+RightSkipLoop:												// skip along until we hit and end-of-line marker
+
+		xor		eax, eax
+
+RSLoop1:
+		mov		al, [esi]
+		inc		esi
+		or		al, al
+		js		RSLoop1
+		jz		RSEnd
+
+		add		esi, eax
+		add		esi, eax
+		jmp		RSLoop1
+
+RSEnd:
+		dec		BlitHeight
+		jz		BlitDone
+		add		edi, LineSkip
+		add		ebx, LineSkip
+
+		jmp		LeftSkipSetup
+
+
+BlitDone:
+	}
+#else
 	{
 		const UINT8 *s = SrcPtr;
 		UINT8 *d = DestPtr;
@@ -400,6 +680,7 @@ RightSkipLoop:
 
 BlitDone:;
 	}
+#endif
 
 	return(TRUE);
 
