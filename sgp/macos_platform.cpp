@@ -255,6 +255,13 @@ void post(UINT m, WPARAM w, LPARAM l) { MSG msg = {}; msg.hwnd = g_window; msg.m
 // so this, not the OS cursor (window points), is what GetCursorPos must report for the game's coordinates to agree.
 std::atomic<int> g_mouseX{0}, g_mouseY{0};
 void mouseEvent(UINT m, int x, int y, DWORD data) {
+	// Keep the position inside the game picture, as a fullscreen Windows game's cursor is. When the picture is letterboxed
+	// (e.g. 16:9 on a 3:2 screen), SDL reports positions in the black bars, such as negative y above the picture, and
+	// the tactical edge scroll tests 'y == 0' for the top edge, so scrolling up only worked on the picture's top row.
+	if (SDL_Renderer *r = g_window ? SDL_GetRenderer(g_window) : nullptr) {
+		int lw = 0, lh = 0; SDL_RenderGetLogicalSize(r, &lw, &lh);
+		if (lw > 0 && lh > 0) { x = x < 0 ? 0 : (x >= lw ? lw - 1 : x); y = y < 0 ? 0 : (y >= lh ? lh - 1 : y); }
+	}
 	g_mouseX = x; g_mouseY = y;
 	// Windows hands mouse hooks SCREEN coordinates (input.cpp converts them with ScreenToClient); SDL gives window ones
 	int wx = 0, wy = 0; if (g_window) SDL_GetWindowPosition(g_window, &wx, &wy);
