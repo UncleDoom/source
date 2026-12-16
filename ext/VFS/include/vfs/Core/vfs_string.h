@@ -121,7 +121,14 @@ namespace vfs
 	VFS_API bool			operator<(vfs::String const& s1, vfs::String const& s2);
 }
 
+#ifdef JA2_MACOS
+// ja2_wostream is the port's own stream class (see compat/ja2_wstream.h); it takes str_t / char_t* natively
 VFS_API ja2_wostream& operator<<(ja2_wostream& out, vfs::String const& str);
+#else
+VFS_API std::wostream& operator<<(std::wostream& out, vfs::String const& str);
+VFS_API std::wostream& operator<<(std::wostream& out, vfs::String::str_t const& str);
+VFS_API std::wostream& operator<<(std::wostream& out, const vfs::String::char_t* str);
+#endif
 
 namespace vfs
 {
@@ -215,7 +222,11 @@ public:
 		return _strstr.str();
 	}
 private:
+#ifdef JA2_MACOS
 	ja2_wstringstream _strstr;
+#else
+	std::basic_stringstream<vfs::String::char_t> _strstr;
+#endif
 };
 
 typedef BuildString _BS;

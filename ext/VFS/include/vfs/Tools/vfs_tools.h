@@ -35,6 +35,8 @@ namespace vfs
 	template<typename CharType, typename ValueType>
 	std::basic_string<CharType> toString(ValueType const& rVal) 
 	{
+#ifdef JA2_MACOS
+		// libc++'s basic_stringstream<wchar_t> is unusable with -fshort-wchar: format wide, then convert
 		ja2_wstringstream tss;
 		if( !(tss << std::fixed << rVal))
 		{
@@ -42,6 +44,14 @@ namespace vfs
 		}
 		std::wstring w = tss.str();
 		return std::basic_string<CharType>(w.begin(), w.end());
+#else
+		std::basic_stringstream<CharType> tss;
+		if( !(tss << std::fixed << rVal))
+		{
+			return std::basic_string<CharType>();
+		}
+		return tss.str();
+#endif
 	}
 
 	template<typename T_>

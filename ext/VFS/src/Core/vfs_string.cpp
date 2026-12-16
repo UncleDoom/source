@@ -369,11 +369,31 @@ bool vfs::operator<(vfs::String const& s1, vfs::String const& s2)
 	return s1._str < s2._str;
 }
 
+#ifdef JA2_MACOS
 ja2_wostream& operator<<(ja2_wostream& out, vfs::String const& str)
 {
 	out.write(str.c_str(), (std::streamsize)str.length());
 	return out;
 }
+#else
+std::wostream& operator<<(std::wostream& out, vfs::String const& str)
+{
+	out.write(str.c_str(), (std::streamsize)str.length());
+	return out;
+}
+
+std::wostream& operator<<(std::wostream& out, vfs::String::str_t const& str)
+{
+	out.write(str.c_str(), (std::streamsize)str.length());
+	return out;
+}
+
+std::wostream& operator<<(std::wostream& out, const vfs::String::char_t* str)
+{
+	out.write(str, (std::streamsize)wcslen(str));
+	return out;
+}
+#endif
 
 /*****************************************************************************************/
 /*****************************************************************************************/
