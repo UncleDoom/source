@@ -786,8 +786,20 @@ BOOLEAN EnoughPoints( SOLDIERTYPE *pSoldier, INT16 sAPCost, INT32 iBPCost, BOOLE
 }
 
 
+#ifdef JA2_MACOS
+#include <dlfcn.h>
+#endif
 void DeductPoints( SOLDIERTYPE *pSoldier, INT16 sAPCost, INT32 iBPCost, UINT8 ubInterruptType )
 {
+#ifdef JA2_MACOS
+	// JA2_TRACE_BREATH=1: log every breath change with its caller (debugging exhaustion)
+	static const bool s_traceBreath = getenv("JA2_TRACE_BREATH") != NULL;
+	if ( s_traceBreath && iBPCost != 0 )
+	{
+		Dl_info di = {}; dladdr(__builtin_return_address(0), &di);
+		fprintf(stderr, "JA2 breath: t=%u %ls BP %+d breath %d/%d breathRed %d from %s\n", GetJA2Clock(), pSoldier->name, (int)iBPCost, pSoldier->bBreath, pSoldier->bBreathMax, pSoldier->sBreathRed, di.dli_sname ? di.dli_sname : "?");
+	}
+#endif
 	INT16 sNewAP = 0;
 	INT8	bNewBreath;
 
