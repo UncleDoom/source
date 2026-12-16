@@ -49,6 +49,8 @@ if(APPLE)
 else()
 # keep frame pointers in both MSVC and clang-cl
 add_compile_options(/Oy-)
+# ja2_wstringstream / ja2_wostream / ja2_wcout (renamed for the macOS port) are std:: aliases here
+add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/FI${CMAKE_SOURCE_DIR}/compat/ja2_wstream.h>")
 endif()
 
 if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")

@@ -101,5 +101,15 @@ public:
 };
 inline ja2_wcout_t &ja2_wcout_instance() { static ja2_wcout_t o; return o; }
 #define ja2_wcout (ja2_wcout_instance())
+#else
+// Every other build (upstream Windows: MSVC / clang-cl) has a working 2-byte wchar_t standard library:
+// the ja2_* names are plain aliases, so the code compiles to exactly what it did before the rename.
+// Force-included from the root CMakeLists.txt (/FI), like compat/wchar_compat.h is on macOS.
+#include <sstream>
+#include <ostream>
+#include <iostream>
+typedef std::wstringstream ja2_wstringstream;
+typedef std::wostream ja2_wostream;
+#define ja2_wcout std::wcout
 #endif
 #endif
