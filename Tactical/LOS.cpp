@@ -81,8 +81,33 @@ UINT32 FPMult32(UINT32 uiA, UINT32 uiB)
 {
 	UINT32 uiResult;
 
+#ifdef JA2_INLINE_ASM
+	__asm {
+		// Load the 32-bit registers with the two values
+		mov		eax, uiA
+			mov		ebx, uiB
+
+			// Multiply them
+			// Top 32 bits (whole portion) goes into edx
+			// Bottom 32 bits (fractional portion) goes into eax
+			imul	ebx
+
+			// Shift the fractional portion back to (lower) 16 bits
+			shr		eax, 16
+			// Shift the whole portion to 16 bits, in the upper word
+			shl		edx, 16
+
+			// At this point, we have edx xxxx0000 and eax 0000xxxx
+			// Combine the two words into a dword
+			or		eax, edx
+
+			// Put the result into a returnable variable
+			mov		uiResult, eax
+	}
+#else
 	// signed 32x32 -> 64 multiply, keep bits 16..47 (16.16 fixed point)
 	uiResult = (UINT32)(((INT64)(INT32)uiA * (INT64)(INT32)uiB) >> 16);
+#endif
 
 	return(uiResult);
 }
@@ -429,7 +454,11 @@ inline UINT8 GetBrightness(const UINT8& ubLightLevel)
 * @param pSoldier
 * @return stealth percentage, capped to 100.
 */
+#ifdef JA2_INLINE_ASM
+inline INT8 GetStealth( SOLDIERTYPE* pSoldier )
+#else
 INT8 GetStealth( SOLDIERTYPE* pSoldier )
+#endif
 {
 	INT16 stealth = GetWornStealth( pSoldier );
 	// SANDRO - this only counts with old traits
