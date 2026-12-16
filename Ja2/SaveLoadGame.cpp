@@ -4077,6 +4077,12 @@ BOOLEAN SOLDIERTYPE::Load(CHAR8** ppBuffer)
 #endif
 		numBytesRead += buffer;
 		const UINT32 PODsize = SIZEOF_SOLDIERTYPE_POD;
+#ifdef JA2_MACOS
+		if ( numBytesRead != PODsize ) { // a misread here would make every later read land in the wrong place
+			fprintf(stderr, "JA2 load: SOLDIERTYPE read %u bytes, expected %u\n", (UINT32)numBytesRead, (UINT32)(PODsize));
+			gfBufferLoadFailed = TRUE;
+		}
+#endif
 		if ( gfBufferLoadFailed || numBytesRead != PODsize )
 			return(FALSE);
 
@@ -4183,6 +4189,12 @@ BOOLEAN SOLDIERTYPE::Load(CHAR8** ppBuffer)
 			//	size of numBytesRead by another 2 so that the new structure alignment is accounted for.
 			numBytesRead += 4;
 		}
+#ifdef JA2_MACOS
+		if ( numBytesRead != sizeof(STRUCT_AIData) ) { // a misread here would make every later read land in the wrong place
+			fprintf(stderr, "JA2 load: STRUCT_AIData read %u bytes, expected %u\n", (UINT32)numBytesRead, (UINT32)(sizeof(STRUCT_AIData)));
+			gfBufferLoadFailed = TRUE;
+		}
+#endif
 		if ( numBytesRead != sizeof(STRUCT_AIData) )
 			return(FALSE);
 
@@ -4274,6 +4286,12 @@ BOOLEAN SOLDIERTYPE::Load(CHAR8** ppBuffer)
 
 		INT32 sizestruct = sizeof(STRUCT_Statistics);
 
+#ifdef JA2_MACOS
+		if ( numBytesRead != sizeof(STRUCT_Statistics) ) { // a misread here would make every later read land in the wrong place
+			fprintf(stderr, "JA2 load: STRUCT_Statistics read %u bytes, expected %u\n", (UINT32)numBytesRead, (UINT32)(sizeof(STRUCT_Statistics)));
+			gfBufferLoadFailed = TRUE;
+		}
+#endif
 		if ( numBytesRead != sizeof(STRUCT_Statistics) )
 			return(FALSE);
 
