@@ -325,6 +325,7 @@ HWND CreateWindowEx(DWORD, const char *, const char *title, DWORD style, int x, 
 	g_window = SDL_CreateWindow(title ? title : "JA2", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, fl);
 	if (g_window && g_wndProc) { MSG m = {}; g_wndProc(g_window, WM_CREATE, 0, 0); (void)m; }
 	SDL_StartTextInput();
+	ShowCursor(false);
 	return g_window;
 }
 // AppKit-backed SDL window calls must run on the main thread. Calls made from the game thread are queued and run by the
