@@ -27,6 +27,10 @@ extern UINT16 gusNumExitGrids;
 #include "Scheduling.h"
 #include "Overhead.h"
 #include "Soldier Control.h"
+#include "Items.h"
+#include "Points.h"
+#include "Animation Data.h"
+INT16 GetBreathPerAP( SOLDIERTYPE *pSoldier, UINT16 usAnimState );
 void HandleAllReachAbleItemsInTheSector( INT16 sSectorX, INT16 sSectorY, INT8 bSectorZ );
 #endif
 #include "Options Screen.h"
@@ -167,7 +171,7 @@ UINT32	MainMenuScreenHandle( )
 				fprintf(stderr, "JA2 test mercs: %s\n", pass ? "after save to slot 9 and reload" : "after load");
 				for ( UINT16 i = gTacticalStatus.Team[ OUR_TEAM ].bFirstID; i <= gTacticalStatus.Team[ OUR_TEAM ].bLastID; ++i )
 					if ( MercPtrs[ i ]->bActive )
-						fprintf(stderr, "JA2 test mercs: %-10ls life %d/%d breath %d/%d breathRed %d unregainable %ld assignment %d inSector %d\n", MercPtrs[i]->name, MercPtrs[i]->stats.bLife, MercPtrs[i]->stats.bLifeMax, MercPtrs[i]->bBreath, MercPtrs[i]->bBreathMax, MercPtrs[i]->sBreathRed, (long)MercPtrs[i]->lUnregainableBreath, MercPtrs[i]->bAssignment, MercPtrs[i]->bInSector);
+						fprintf(stderr, "JA2 test mercs: %-10ls life %d/%d breath %d/%d breathRed %d unregainable %ld assignment %d inSector %d carried %u%% str %d breathPerAP(walk) %d food %d drink %d sleepDrug %d collapsed %d/%d drugs %d\n", MercPtrs[i]->name, MercPtrs[i]->stats.bLife, MercPtrs[i]->stats.bLifeMax, MercPtrs[i]->bBreath, MercPtrs[i]->bBreathMax, MercPtrs[i]->sBreathRed, (long)MercPtrs[i]->lUnregainableBreath, MercPtrs[i]->bAssignment, MercPtrs[i]->bInSector, CalculateCarriedWeight(MercPtrs[i]), MercPtrs[i]->stats.bStrength, GetBreathPerAP(MercPtrs[i], WALKING), (int)MercPtrs[i]->bFoodLevel, (int)MercPtrs[i]->bDrinkLevel, (int)MercPtrs[i]->bSleepDrugCounter, (int)MercPtrs[i]->bCollapsed, (int)MercPtrs[i]->bBreathCollapsed, (int)MercPtrs[i]->newdrugs.size[0]);
 				if ( pass == 0 )
 				{
 					const BOOLEAN saved = SaveGame( 9 + SAVE__END_TURN_NUM_2, L"test round trip" );
@@ -214,6 +218,12 @@ UINT32	MainMenuScreenHandle( )
 			}
 		}
 		fflush(stderr);
+		if ( ok && getenv("JA2_TEST_STAY") ) // keep playing from the loaded game instead of quitting
+		{
+			unsetenv("JA2_TEST_LOAD");
+			gfMainMenuScreenExit = TRUE;
+			return guiScreenToGotoAfterLoadingSavedGame;
+		}
 		_exit(ok ? 0 : 1);
 	}
 #endif
