@@ -412,8 +412,12 @@ BOOL PeekMessage(MSG *m, HWND, UINT, UINT, UINT flags) {
 	*m = g_queue.front(); if (flags & PM_REMOVE) g_queue.pop_front(); return TRUE;
 }
 BOOL GetMessage(MSG *m, HWND, UINT, UINT) {
-	for (;;) {
+	// On Windows a message (timer, paint, mouse) wakes GetMessage almost at once, so WinMain's loop soon sees the game
+	// thread's gfProgramIsRunning = FALSE (main menu Exit). Here nothing else arrives while idle, and the game only quit
+	// on the next key press. Return a no-op WM_NULL after a short idle time so the caller re-checks its loop condition.
+	for (Uint32 start = SDL_GetTicks();;) {
 		if (PeekMessage(m, nullptr, 0, 0, PM_REMOVE)) return m->message != WM_QUIT;
+		if (SDL_GetTicks() - start >= 50) { *m = MSG{}; m->hwnd = g_window; m->message = WM_NULL; return TRUE; }
 		SDL_Delay(1);
 	}
 }
