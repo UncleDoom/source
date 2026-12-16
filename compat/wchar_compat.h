@@ -97,7 +97,11 @@ JA2W_FN wchar_t *ja2w_itow(int v, wchar_t *buf, int radix) {
 JA2W_FN wchar_t *ja2w_ltow(long v, wchar_t *buf, int radix) { return ja2w_itow((int)v, buf, radix); }
 
 // --- printf family with MSVC semantics: %s/%c take wide, %S/%C/%hs/%hc take narrow ---
-JA2W_FN int ja2w_vsnwprintf(wchar_t *out, size_t cap, const wchar_t *fmt, va_list ap) {
+// narrowMark: used by the narrow (char) printf wrappers below. Bytes >= 0x80 that come from narrow sources (the
+// format itself, %hs strings, narrow %c) are emitted as U+F700+byte so they can be put back byte-for-byte, while
+// real wide characters get UTF-8 encoded.
+#define JA2N_MARK(b) ((wchar_t)(0xF700 | (unsigned char)(b)))
+JA2W_FN int ja2w_vformat(wchar_t *out, size_t cap, const wchar_t *fmt, va_list ap, bool narrowMark) {
 	size_t n = 0;
 	auto put = [&](wchar_t c) { if (out && n + 1 < cap) out[n] = c; ++n; };
 	while (*fmt) {
@@ -135,22 +139,27 @@ JA2W_FN int ja2w_vsnwprintf(wchar_t *out, size_t cap, const wchar_t *fmt, va_lis
 			if (prec >= 0 && (size_t)prec < len) len = (size_t)prec;
 			int pad = (width > (int)len) ? width - (int)len : 0;
 			if (!left) while (pad-- > 0) put(' ');
-			for (size_t i = 0; i < len; ++i) put(wide ? ws[i] : (wchar_t)(unsigned char)ns[i]);
+			for (size_t i = 0; i < len; ++i) {
+				if (wide) put(ws[i]);
+				else if (narrowMark && (unsigned char)ns[i] >= 0x80) put(JA2N_MARK(ns[i]));
+				else put((wchar_t)(unsigned char)ns[i]);
+			}
 			if (left) while (pad-- > 0) put(' ');
 		} else if (t == 'c' || t == 'C') {
 			bool wide = (t == 'c') ? (lmod != 1) : (lmod == 2 || lmod == 4);
-			(void)wide; wchar_t c = (wchar_t)va_arg(ap, int);
+			int ci = va_arg(ap, int); wchar_t c = (wchar_t)ci;
+			if (!wide) { c = (wchar_t)(unsigned char)ci; if (narrowMark && c >= 0x80) c = JA2N_MARK(ci); }
 			int pad = width > 1 ? width - 1 : 0;
 			if (!left) while (pad-- > 0) put(' ');
 			put(c);
 			if (left) while (pad-- > 0) put(' ');
 		} else if (t == 'd' || t == 'i' || t == 'u' || t == 'x' || t == 'X' || t == 'o') {
 			char f[24]; int k = 0; f[k++] = '%'; for (int i = 0; flags[i]; ++i) f[k++] = flags[i];
-			f[k++] = '*'; f[k++] = '.'; f[k++] = '*'; if (lmod >= 2 && lmod != 4) { f[k++] = 'l'; if (lmod == 3) f[k++] = 'l'; }
+			// MSVC: long is 32-bit, so %ld/%lu/%lx read an int; only ll/I64/z/j/t read 64 bits
+			f[k++] = '*'; f[k++] = '.'; f[k++] = '*'; if (lmod == 3) { f[k++] = 'l'; f[k++] = 'l'; }
 			f[k++] = (char)t; f[k] = 0; char tmp[80]; int w = width < 0 ? 0 : width; int p = prec;
 			if (left && width >= 0) {}
 			if (lmod == 3) snprintf(tmp, sizeof tmp, f, w, p, va_arg(ap, long long));
-			else if (lmod == 2) snprintf(tmp, sizeof tmp, f, w, p, va_arg(ap, long));
 			else snprintf(tmp, sizeof tmp, f, w, p, va_arg(ap, int));
 			for (char *q = tmp; *q; ++q) put((wchar_t)*q);
 		} else if (t == 'f' || t == 'F' || t == 'e' || t == 'E' || t == 'g' || t == 'G') {
@@ -167,6 +176,7 @@ JA2W_FN int ja2w_vsnwprintf(wchar_t *out, size_t cap, const wchar_t *fmt, va_lis
 	if (out && cap) out[n < cap ? n : cap - 1] = 0;
 	return (int)n;
 }
+JA2W_FN int ja2w_vsnwprintf(wchar_t *out, size_t cap, const wchar_t *fmt, va_list ap) { return ja2w_vformat(out, cap, fmt, ap, false); }
 JA2W_FN int ja2w_vswprintf(wchar_t *buf, const wchar_t *fmt, va_list ap) { return ja2w_vsnwprintf(buf, (size_t)-1 >> 1, fmt, ap); }
 JA2W_FN int ja2w_vswprintf(wchar_t *buf, size_t n, const wchar_t *fmt, va_list ap) { return ja2w_vsnwprintf(buf, n, fmt, ap); }
 JA2W_FN int ja2w_swprintf(wchar_t *buf, const wchar_t *fmt, ...) { va_list ap; va_start(ap, fmt); int r = ja2w_vswprintf(buf, fmt, ap); va_end(ap); return r; }
@@ -175,8 +185,23 @@ JA2W_FN int ja2w_snwprintf(wchar_t *buf, size_t n, const wchar_t *fmt, ...) { va
 JA2W_FN int ja2w_vsnwprintf_ret(wchar_t *buf, size_t n, const wchar_t *fmt, va_list ap) { return ja2w_vsnwprintf(buf, n, fmt, ap); }
 
 // swscanf: only numeric conversions are used by the game; run the narrow sscanf on a narrowed copy
+// MSVC size modifiers are rewritten: %ld/%lu/%lx store 32 bits (drop the l), %I64d -> %lld, %I32d -> %d.
+JA2W_FN void ja2w_scanfmt_msvc(char *f) {
+	char *o = f;
+	for (const char *i = f; *i;) {
+		if (*i != '%') { *o++ = *i++; continue; }
+		*o++ = *i++;
+		if (*i == '%') { *o++ = *i++; continue; }
+		while (*i == '*' || (*i >= '0' && *i <= '9')) *o++ = *i++;
+		if (i[0] == 'I' && i[1] == '6' && i[2] == '4') { *o++ = 'l'; *o++ = 'l'; i += 3; }
+		else if (i[0] == 'I' && i[1] == '3' && i[2] == '2') i += 3;
+		else if (i[0] == 'l' && i[1] && strchr("diouxXn", i[1])) ++i;
+	}
+	*o = 0;
+}
 JA2W_FN int ja2w_swscanf(const wchar_t *s, const wchar_t *fmt, ...) {
 	char sb[512], fb[128]; ja2w_wcstombs(sb, s, 511); sb[511] = 0; ja2w_wcstombs(fb, fmt, 127); fb[127] = 0;
+	ja2w_scanfmt_msvc(fb);
 	va_list ap; va_start(ap, fmt); int r = vsscanf(sb, fb, ap); va_end(ap); return r; }
 
 #define wcslen ja2w_wcslen
@@ -232,6 +257,88 @@ JA2W_FN int ja2w_swscanf(const wchar_t *s, const wchar_t *fmt, ...) {
 #define wcscat_s(d, n, s) ((void)ja2w_wcscat((d), (s)), 0)
 
 #include "compat/ja2_wstream.h"
+
+// --- narrow printf family with MSVC semantics -------------------------------------------------------------
+// macOS libc reads %S/%ls as 4-byte wchar_t (we have 2-byte) and %ld as 64-bit; MSVC means a UTF-16 string and
+// 32 bits. Narrow calls are run through the wide formatter above: the format is widened with %s/%c -> %hs/%hc
+// and %S/%C -> %s/%c, then the result is narrowed (narrow bytes verbatim, wide chars as UTF-8). See PRINTF_AUDIT.md.
+JA2W_FN void ja2n_widen_fmt(wchar_t *d, const char *f) {
+	while (*f) {
+		if (*f != '%') { unsigned char b = (unsigned char)*f++; *d++ = b >= 0x80 ? JA2N_MARK(b) : (wchar_t)b; continue; }
+		*d++ = (wchar_t)*f++;
+		if (*f == '%') { *d++ = '%'; ++f; continue; }
+		while (*f && strchr("-+ #0123456789.*", *f)) *d++ = (wchar_t)*f++;
+		if (*f == 's' || *f == 'c') { *d++ = 'h'; *d++ = (wchar_t)*f++; }   // narrow string/char
+		else if (*f == 'S') { *d++ = 's'; ++f; }                           // wide string
+		else if (*f == 'C') { *d++ = 'c'; ++f; }                           // wide char
+	}
+	*d = 0;
+}
+// returns the number of bytes the full text needs; writes at most cap-1 bytes plus NUL
+JA2W_FN size_t ja2n_narrow(char *out, size_t cap, const wchar_t *w) {
+	size_t n = 0;
+	auto put = [&](unsigned char b) { if (out && n + 1 < cap) out[n] = (char)b; ++n; };
+	for (; *w; ++w) {
+		unsigned c = (unsigned short)*w;
+		if ((c & 0xFF00) == 0xF700) put((unsigned char)c);
+		else if (c < 0x80) put((unsigned char)c);
+		else if (c < 0x800) { put(0xC0 | (c >> 6)); put(0x80 | (c & 0x3F)); }
+		else if (c >= 0xD800 && c < 0xDC00 && (unsigned short)w[1] >= 0xDC00 && (unsigned short)w[1] < 0xE000) {
+			unsigned cp = 0x10000 + ((c - 0xD800) << 10) + ((unsigned short)*++w - 0xDC00);
+			put(0xF0 | (cp >> 18)); put(0x80 | ((cp >> 12) & 0x3F)); put(0x80 | ((cp >> 6) & 0x3F)); put(0x80 | (cp & 0x3F));
+		}
+		else { put(0xE0 | (c >> 12)); put(0x80 | ((c >> 6) & 0x3F)); put(0x80 | (c & 0x3F)); }
+	}
+	if (out && cap) out[n < cap ? n : cap - 1] = 0;
+	return n;
+}
+JA2W_FN int ja2n_vsnprintf(char *out, size_t cap, const char *fmt, va_list ap) {
+	if (!fmt) { if (out && cap) *out = 0; return 0; }
+	size_t fl = strlen(fmt);
+	wchar_t fsmall[256]; wchar_t *wf = fl * 2 + 1 <= 256 ? fsmall : (wchar_t *)malloc((fl * 2 + 1) * sizeof(wchar_t));
+	ja2n_widen_fmt(wf, fmt);
+	wchar_t small[1024]; wchar_t *wb = small;
+	va_list a2; va_copy(a2, ap);
+	int wn = ja2w_vformat(small, 1024, wf, a2, true);
+	va_end(a2);
+	if (wn >= 1024) {
+		wb = (wchar_t *)malloc(((size_t)wn + 1) * sizeof(wchar_t));
+		va_copy(a2, ap); ja2w_vformat(wb, (size_t)wn + 1, wf, a2, true); va_end(a2);
+	}
+	size_t r = ja2n_narrow(out, cap, wb);
+	if (wb != small) free(wb);
+	if (wf != fsmall) free(wf);
+	return (int)r;
+}
+JA2W_FN int ja2n_snprintf(char *o, size_t n, const char *f, ...) { va_list ap; va_start(ap, f); int r = ja2n_vsnprintf(o, n, f, ap); va_end(ap); return r; }
+JA2W_FN int ja2n_vsprintf(char *o, const char *f, va_list ap) { return ja2n_vsnprintf(o, (size_t)-1 >> 1, f, ap); }
+JA2W_FN int ja2n_sprintf(char *o, const char *f, ...) { va_list ap; va_start(ap, f); int r = ja2n_vsprintf(o, f, ap); va_end(ap); return r; }
+JA2W_FN int ja2n_vfprintf(FILE *fp, const char *f, va_list ap) {
+	char small[1024]; va_list a2; va_copy(a2, ap); int n = ja2n_vsnprintf(small, sizeof small, f, a2); va_end(a2);
+	char *b = small;
+	if (n >= (int)sizeof small) { b = (char *)malloc((size_t)n + 1); va_copy(a2, ap); ja2n_vsnprintf(b, (size_t)n + 1, f, a2); va_end(a2); }
+	size_t w = fwrite(b, 1, (size_t)n, fp);
+	if (b != small) free(b);
+	return w == (size_t)n ? n : -1;
+}
+JA2W_FN int ja2n_fprintf(FILE *fp, const char *f, ...) { va_list ap; va_start(ap, f); int r = ja2n_vfprintf(fp, f, ap); va_end(ap); return r; }
+
+// object-like so <cstdio>'s `using ::snprintf;` becomes `using ::ja2n_snprintf;`. Undef first: Apple's
+// fortify headers define some of these as function-like macros.
+#undef sprintf
+#undef snprintf
+#undef vsprintf
+#undef vsnprintf
+#undef fprintf
+#undef vfprintf
+#define sprintf ja2n_sprintf
+#define snprintf ja2n_snprintf
+#define vsprintf ja2n_vsprintf
+#define vsnprintf ja2n_vsnprintf
+#define fprintf ja2n_fprintf
+#define vfprintf ja2n_vfprintf
+// <cstdio> was already parsed above (via <string>), so std::snprintf etc. would name nothing: provide them.
+namespace std { using ::ja2n_sprintf; using ::ja2n_snprintf; using ::ja2n_vsprintf; using ::ja2n_vsnprintf; using ::ja2n_fprintf; using ::ja2n_vfprintf; }
 
 #endif // JA2_MACOS
 #endif // __cplusplus
