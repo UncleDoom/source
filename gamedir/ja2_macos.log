@@ -1,0 +1,89 @@
+input: event 8 at 718,422
+input: event 16 at 718,422
+input: event 8 at 718,422
+input: region 5 [537,410-830,432] reason 0x4
+input: event 16 at 718,422
+input: region 5 [537,410-830,432] reason 0x8
+input: event 8 at 700,349
+input: region 3 [569,336-797,358] reason 0x4
+input: event 16 at 700,349
+input: region 3 [569,336-797,358] reason 0x8
+input: event 8 at 817,579
+input: region 9 [788,579-903,614] reason 0x4
+input: event 16 at 817,579
+input: region 9 [788,579-903,614] reason 0x8
+input: event 8 at 647,439
+input: region 33 [614,429-675,451] reason 0x4
+input: event 16 at 647,439
+input: region 33 [614,429-675,451] reason 0x8
+input: event 8 at 689,381
+input: region 45 [676,367-702,391] reason 0x4
+input: event 16 at 689,381
+input: region 45 [676,367-702,391] reason 0x8
+input: event 8 at 689,381
+input: region 45 [676,367-702,391] reason 0x4
+input: event 16 at 689,381
+input: region 45 [676,367-702,391] reason 0x8
+input: event 8 at 689,381
+input: region 45 [676,367-702,391] reason 0x404
+input: event 16 at 689,381
+input: region 45 [676,367-702,391] reason 0x8
+input: event 32 at 689,381
+input: event 8 at 689,381
+input: region 45 [676,367-702,391] reason 0x4
+input: event 16 at 689,381
+input: region 45 [676,367-702,391] reason 0x8
+input: event 8 at 689,381
+input: region 45 [676,367-702,391] reason 0x404
+input: event 16 at 689,381
+input: region 45 [676,367-702,391] reason 0x8
+input: event 32 at 689,381
+input: event 8 at 689,381
+input: region 45 [676,367-702,391] reason 0x4
+input: event 16 at 689,381
+input: region 45 [676,367-702,391] reason 0x8
+input: event 8 at 689,381
+input: region 45 [676,367-702,391] reason 0x404
+input: event 16 at 689,381
+input: region 45 [676,367-702,391] reason 0x8
+input: event 32 at 689,381
+input: event 8 at 689,381
+input: region 45 [676,367-702,391] reason 0x4
+input: event 16 at 689,381
+input: region 45 [676,367-702,391] reason 0x8
+input: event 8 at 689,381
+input: region 45 [676,367-702,391] reason 0x404
+input: event 16 at 689,381
+input: region 45 [676,367-702,391] reason 0x8
+input: event 32 at 689,381
+input: event 8 at 689,381
+input: region 45 [676,367-702,391] reason 0x4
+input: event 16 at 689,381
+input: region 45 [676,367-702,391] reason 0x8
+input: event 8 at 689,381
+input: region 45 [676,367-702,391] reason 0x404
+input: event 16 at 689,381
+input: region 45 [676,367-702,391] reason 0x8
+input: event 32 at 689,381
+input: event 8 at 689,381
+input: region 45 [676,367-702,391] reason 0x4
+input: event 16 at 689,381
+input: region 45 [676,367-702,391] reason 0x8
+input: event 8 at 689,381
+input: region 45 [676,367-702,391] reason 0x404
+input: event 16 at 689,381
+input: region 45 [676,367-702,391] reason 0x8
+input: event 32 at 689,381
+input: event 8 at 689,381
+input: region 45 [676,367-702,391] reason 0x4
+input: event 16 at 689,381
+input: region 45 [676,367-702,391] reason 0x8
+input: event 8 at 689,381
+input: region 45 [676,367-702,391] reason 0x404
+input: event 16 at 689,381
+input: region 45 [676,367-702,391] reason 0x8
+input: event 32 at 689,381
+input: event 8 at 689,381
+input: region 45 [676,367-702,391] reason 0x4
+input: event 16 at 689,381
+input: region 45 [676,367-702,391] reason 0x8

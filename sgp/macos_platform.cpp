@@ -1,3 +1,4 @@
+#include <map>
 #include <functional>
 #include <pthread.h>
 // Win32 API subset implemented on top of POSIX / SDL2 for the macOS build.
@@ -89,8 +90,28 @@ MMRESULT timeKillEvent(UINT id) {
 	MMTimer *t = nullptr; { std::lock_guard<std::mutex> g(g_mmLock); if (id >= 1 && id <= g_mm.size()) { t = g_mm[id - 1]; g_mm[id - 1] = nullptr; } }
 	if (t) { t->run = false; t->th.join(); delete t; } return 0;
 }
-BOOL KillTimer(HWND, UINT_PTR) { return TRUE; }
-UINT_PTR SetTimer(HWND, UINT_PTR id, UINT, TIMERPROC) { return id; }   // TODO: sgp/timer.cpp clock via SDL timer
+// SetTimer with a TIMERPROC (sgp/timer.cpp's Clock, which advances GetClock()) runs the callback on a helper thread.
+// SetTimer without one would post WM_TIMER to run GameLoop on the main thread; the game loop is already driven by the
+// JA2 notify thread (Timer Control.cpp), so that variant stays a no-op.
+namespace {
+struct WinTimer { std::atomic<bool> run{true}; std::thread th; };
+std::mutex g_winTimersLock; std::map<UINT_PTR, WinTimer *> g_winTimers;
+}
+BOOL KillTimer(HWND, UINT_PTR id) {
+	WinTimer *t = nullptr;
+	{ std::lock_guard<std::mutex> g(g_winTimersLock); auto it = g_winTimers.find(id); if (it != g_winTimers.end()) { t = it->second; g_winTimers.erase(it); } }
+	if (t) { t->run = false; t->th.join(); delete t; }
+	return TRUE;
+}
+UINT_PTR SetTimer(HWND h, UINT_PTR id, UINT elapse, TIMERPROC proc) {
+	if (!proc) return id;
+	KillTimer(h, id);
+	auto *t = new WinTimer;
+	const UINT ms = elapse ? elapse : 1;
+	t->th = std::thread([t, h, id, ms, proc]() { while (t->run) { proc(h, WM_TIMER, id, GetTickCount()); usleep(ms * 1000); } });
+	std::lock_guard<std::mutex> g(g_winTimersLock); g_winTimers[id] = t;
+	return id;
+}
 DWORD GetCurrentThreadId() { return (DWORD)SDL_ThreadID(); }
 BOOL TryEnterCriticalSection(CRITICAL_SECTION *cs) { return static_cast<std::recursive_mutex *>(cs->impl)->try_lock(); }
 DWORD WaitForMultipleObjects(DWORD n, const HANDLE *h, BOOL all, DWORD ms) {
@@ -230,7 +251,9 @@ int vkFromKey(SDL_Keycode k) {
 }
 void post(UINT m, WPARAM w, LPARAM l) { MSG msg = {}; msg.hwnd = g_window; msg.message = m; msg.wParam = w; msg.lParam = l; msg.time = GetTickCount(); g_queue.push_back(msg); }
 void mouseEvent(UINT m, int x, int y, DWORD data) {
-	MOUSEHOOKSTRUCTEX mh = {}; mh.pt.x = x; mh.pt.y = y; mh.hwnd = g_window; mh.mouseData = data;
+	// Windows hands mouse hooks SCREEN coordinates (input.cpp converts them with ScreenToClient); SDL gives window ones
+	int wx = 0, wy = 0; if (g_window) SDL_GetWindowPosition(g_window, &wx, &wy);
+	MOUSEHOOKSTRUCTEX mh = {}; mh.pt.x = x + wx; mh.pt.y = y + wy; mh.hwnd = g_window; mh.mouseData = data;
 	if (g_mouseHook) g_mouseHook(0 /*HC_ACTION*/, (WPARAM)m, (LPARAM)&mh);
 }
 void pumpSDL() {
