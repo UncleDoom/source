@@ -17624,6 +17624,219 @@ BOOLEAN Blt8BPPDataTo16BPPBufferOutlineShadowClip( UINT16 *pBuffer, UINT32 uiDes
 	p16BPPPalette = hSrcVObject->pShadeCurrent;
 	LineSkip=(uiDestPitchBYTES-(BlitLength*2));
 
+#ifdef JA2_INLINE_ASM
+	__asm {
+
+		mov		esi, SrcPtr
+		mov		edi, DestPtr
+		mov		edx, OFFSET ShadeTable
+		xor		eax, eax
+		mov		ebx, TopSkip
+		xor		ecx, ecx
+
+		or		ebx, ebx							// check for nothing clipped on top
+		jz		LeftSkipSetup
+
+TopSkipLoop:										// Skips the number of lines clipped at the top
+
+		mov		cl, [esi]
+		inc		esi
+		or		cl, cl
+		js		TopSkipLoop
+		jz		TSEndLine
+
+
+// Check for outline as well
+		mov		cl, [esi]
+		cmp		cl, 254
+		je		TopSkipLoop
+//
+
+		add		esi, ecx
+		jmp		TopSkipLoop
+
+TSEndLine:
+		dec		ebx
+		jnz		TopSkipLoop
+
+
+
+
+LeftSkipSetup:
+
+		mov		Unblitted, 0
+		mov		ebx, LeftSkip					// check for nothing clipped on the left
+		or		ebx, ebx
+		jz		BlitLineSetup
+
+LeftSkipLoop:
+
+		mov		cl, [esi]
+		inc		esi
+
+		or		cl, cl
+		js		LSTrans
+
+		cmp		ecx, ebx
+		je		LSSkip2								// if equal, skip whole, and start blit with new run
+		jb		LSSkip1								// if less, skip whole thing
+
+		add		esi, ebx							// skip partial run, jump into normal loop for rest
+		sub		ecx, ebx
+		mov		ebx, BlitLength
+		mov		Unblitted, 0
+		jmp		BlitNonTransLoop
+
+LSSkip2:
+		add		esi, ecx							// skip whole run, and start blit with new run
+		jmp		BlitLineSetup
+
+
+LSSkip1:
+		add		esi, ecx							// skip whole run, continue skipping
+		sub		ebx, ecx
+		jmp		LeftSkipLoop
+
+
+LSTrans:
+		and		ecx, 07fH
+		cmp		ecx, ebx
+		je		BlitLineSetup					// if equal, skip whole, and start blit with new run
+		jb		LSTrans1							// if less, skip whole thing
+
+		sub		ecx, ebx							// skip partial run, jump into normal loop for rest
+		mov		ebx, BlitLength
+		jmp		BlitTransparent
+
+
+LSTrans1:
+		sub		ebx, ecx							// skip whole run, continue skipping
+		jmp		LeftSkipLoop
+
+
+
+
+BlitLineSetup:									// Does any actual blitting (trans/non) for the line
+		mov		ebx, BlitLength
+		mov		Unblitted, 0
+
+BlitDispatch:
+
+		or		ebx, ebx							// Check to see if we're done blitting
+		jz		RightSkipLoop
+
+		mov		cl, [esi]
+		inc		esi
+		or		cl, cl
+		js		BlitTransparent
+
+BlitNonTransLoop:
+
+		cmp		ecx, ebx
+		jbe		BNTrans1
+
+		sub		ecx, ebx
+		mov		Unblitted, ecx
+		mov		ecx, ebx
+
+BNTrans1:
+		sub		ebx, ecx
+
+		clc
+		rcr		cl, 1
+		jnc		BlitNTL2
+
+		mov		ax, [edi]
+		mov		ax, [edx+eax*2]
+		mov		[edi], ax
+
+		inc		esi
+		add		edi, 2
+
+BlitNTL2:
+		clc
+		rcr		cl, 1
+		jnc		BlitNTL3
+
+		mov		ax, [edi]
+		mov		ax, [edx+eax*2]
+		mov		[edi], ax
+
+		mov		ax, [edi+2]
+		mov		ax, [edx+eax*2]
+		mov		[edi+2], ax
+
+		add		esi, 2
+		add		edi, 4
+
+BlitNTL3:
+
+		or		cl, cl
+		jz		BlitLineEnd
+
+BlitNTL4:
+
+		mov		ax, [edi]
+		mov		ax, [edx+eax*2]
+		mov		[edi], ax
+
+		mov		ax, [edi+2]
+		mov		ax, [edx+eax*2]
+		mov		[edi+2], ax
+
+		mov		ax, [edi+4]
+		mov		ax, [edx+eax*2]
+		mov		[edi+4], ax
+
+		mov		ax, [edi+6]
+		mov		ax, [edx+eax*2]
+		mov		[edi+6], ax
+
+		add		esi, 4
+		add		edi, 8
+		dec		cl
+		jnz		BlitNTL4
+
+BlitLineEnd:
+		add		esi, Unblitted
+		jmp		BlitDispatch
+
+BlitTransparent:
+
+		and		ecx, 07fH
+		cmp		ecx, ebx
+		jbe		BTrans1
+
+		mov		ecx, ebx
+
+BTrans1:
+
+		sub		ebx, ecx
+//		shl		ecx, 1
+		add	ecx, ecx
+		add		edi, ecx
+		jmp		BlitDispatch
+
+
+RightSkipLoop:
+
+
+RSLoop1:
+		mov		al, [esi]
+		inc		esi
+		or		al, al
+		jnz		RSLoop1
+
+		dec		BlitHeight
+		jz		BlitDone
+		add		edi, LineSkip
+
+		jmp		LeftSkipSetup
+
+
+BlitDone:
+	}
+#else
 	{
 		const UINT8 *esi = SrcPtr;
 		UINT8 *edi = DestPtr;
@@ -17745,6 +17958,7 @@ RightSkipLoop:
 BlitDone:
 		;
 	}
+#endif
 
 	return(TRUE);
 
@@ -17798,6 +18012,95 @@ BOOLEAN Blt8BPPDataTo16BPPBufferOutlineZ( UINT16 *pBuffer, UINT32 uiDestPitchBYT
 	// Every row has zero byte on its end.
 
 
+#ifdef JA2_INLINE_ASM
+	__asm {
+
+		mov		esi, SrcPtr // Load source pixel data to ESI, starting at the place SrcPtr is pointing to.
+		mov		edi, DestPtr // Load destination buffer to EDI, starting at the place DestPtr is pointing to.
+		mov		edx, p16BPPPalette // Load 16 bit palette to EDX
+		xor		eax, eax // Zero EAX
+		mov		ebx, ZPtr // Load zbuffer to EBX
+		xor		ecx, ecx
+
+BlitDispatch:
+
+		mov		cl, [esi] // Read a byte from source and load it to CL. CL is the least signifigant byte of CX, which is the least significant word of ECX
+		inc		esi // Go forward one byte in source data
+		or		cl, cl
+		js		BlitTransparent // if highest bit is 1 -> we have transparent pixels
+		jz		BlitDoneLine // Zero means end of a row
+
+//BlitNonTransLoop:
+
+		xor		eax, eax
+
+BlitNTL4:
+
+		// Do not draw pixel if its z value is less than Z-buffer
+		mov		ax, usZValue // Move Z value we want to compare to, to EAX
+		cmp		ax, [ebx] // Compare against the Z-buffer
+		jb		BlitNTL5
+
+		// CHECK FOR OUTLINE, BLIT DIFFERENTLY IF WE WANT IT TO!
+		mov		al, [esi] // Load byte from source into AL
+		cmp		al, 254
+		jne		BlitNTL6
+
+		//		DO OUTLINE
+		//		ONLY IF WE WANT IT!
+		mov		al, fDoOutline; // Load BOOLEAN fDoOutline to AL
+		cmp		al,	1 // Check if it's TRUE
+		jne		BlitNTL5 // Jump if FALSE
+
+		mov		ax, s16BPPColor // Load s16BPPColor value to AX
+		mov		[edi], ax // Load color to destination
+		jmp		BlitNTL5
+
+BlitNTL6:
+
+		//Donot write to z-buffer
+		mov		[ebx], ax // Original comment says to not write to zBuffer. This writes gibberish there so is most likely wrong.
+
+		xor		ah, ah
+		mov		al, [esi] // Load byte from source into AL
+		mov		ax, [edx+eax*2] // Load value from address EDX+EAX*2. EDX holds the 16 bit palette.
+		mov		[edi], ax // Load AX value into destination buffer, ie. color the destination pixel
+
+BlitNTL5:
+		inc		esi // Move a byte forward in source data
+		inc		edi // Move a byte forward in destination data. This is duplicated below so we move two bytes forward in destination data due to it being 16 bit.
+		inc		ebx // Same thing with Z-buffer.
+		inc		edi
+		inc		ebx
+
+		dec		cl
+		jnz		BlitNTL4
+
+		jmp		BlitDispatch // Jump to the next blit operation
+
+
+BlitTransparent:
+
+		and		ecx, 07fH
+//		shl		ecx, 1
+		add		ecx, ecx
+		add		edi, ecx // Add value in ECX to destination buffer
+		add		ebx, ecx // Add value in ECX to Z-buffer
+		jmp		BlitDispatch
+
+
+BlitDoneLine:
+
+		dec		usHeight // Decrement Height by 1. We're going through the blitting source data from the top, one row at a time
+		jz		BlitDone // If Height is 0, we're done blitting.
+		add		edi, LineSkip // Skip the rest of the current destination line, so we start at the correct spot for the next line blit.
+		add		ebx, LineSkip // Same for Z-buffer.
+		jmp		BlitDispatch // Jump to the next blit operation
+
+
+BlitDone:
+	}
+#else
 	{
 		const UINT8 *pSrc = SrcPtr;
 		UINT8 *pDst = DestPtr;
@@ -17851,6 +18154,7 @@ BOOLEAN Blt8BPPDataTo16BPPBufferOutlineZ( UINT16 *pBuffer, UINT32 uiDestPitchBYT
 			} while (--cl != 0);
 		}
 	}
+#endif
 
 	return(TRUE);
 
