@@ -1,6 +1,9 @@
 #include "sgp.h"
 #include "screenids.h"
 #include "Timer Control.h"
+#ifdef JA2_MACOS
+#include <chrono>
+#endif
 #include "sysutil.h"
 #include "Cursors.h"
 #include "Font Control.h"
@@ -156,6 +159,21 @@ UINT32	MainMenuScreenHandle( )
 #ifdef JA2_MACOS
 	// Test switch: JA2_TEST_LOAD=<n> loads SaveGame<n>.sav as soon as the main menu is up, prints the result to stderr and
 	// quits, so save/load can be checked without the UI.
+	// Test switch: JA2_TEST_CLOCK=1 compares the JA2 clock with real time for 10 s, then quits.
+	if ( getenv("JA2_TEST_CLOCK") )
+	{
+		static long long s_t0 = 0; static UINT32 s_c0 = 0, s_n0 = 0;
+		const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		if ( !s_t0 ) { s_t0 = now; s_c0 = GetJA2Clock(); s_n0 = GetJA2NoPauseClock(); }
+		else if ( now - s_t0 >= 10000 )
+		{
+			const UINT32 c = GetJA2Clock() - s_c0, n = GetJA2NoPauseClock() - s_n0;
+			fprintf(stderr, "JA2 test clock: real %llu ms, JA2 clock %u ms (%.2fx), no-pause clock %u ms (%.2fx), clock speed %.0f%%, hispeed %d\n",
+				(unsigned long long)(now - s_t0), c, c / (double)(now - s_t0), n, n / (double)(now - s_t0), gGameExternalOptions.fClockSpeedPercent, (int)IsHiSpeedClockMode());
+			fflush(stderr);
+			_exit(0);
+		}
+	}
 	// Test switch: JA2_TEST_QUIT=1 presses the main menu's Exit button as soon as the menu is up.
 	if ( getenv("JA2_TEST_QUIT") && gbHandledMainMenu == 0 )
 		gbHandledMainMenu = QUIT;
