@@ -74,7 +74,7 @@ bool CTransferRules::initFromTxtFile(vfs::tReadableFile* pFile)
 						{
 							std::wstring trybuffer = L"Invalid UTF-8 character in string";
 							VFS_IGNOREEXCEPTION( trybuffer = vfs::String(sBuffer).c_wcs(), "" ); /* just make sure we don't break off when string conversion fails */
-							std::wstringstream wss;
+							ja2_wstringstream wss;
 							wss << L"Unknown action in file \"" << pFile->getPath().c_wcs()
 								<< L", line " << line_counter << " : " << vfs::String(sBuffer).c_wcs();
 							SGP_THROW(wss.str().c_str());
@@ -85,7 +85,7 @@ bool CTransferRules::initFromTxtFile(vfs::tReadableFile* pFile)
 						}
 						catch(vfs::Exception& ex)
 						{
-							std::wstringstream wss;
+							ja2_wstringstream wss;
 							wss << L"Could not convert string, invalid utf8 encoding in file \"" << pFile->getPath().c_wcs()
 								<< L"\", line "  << line_counter;
 							SGP_RETHROW(wss.str().c_str(), ex);

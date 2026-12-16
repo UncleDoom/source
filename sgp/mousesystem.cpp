@@ -245,6 +245,10 @@ void MSYS_SGP_Mouse_Handler_Hook(UINT16 Type,UINT16 Xcoord, UINT16 Ycoord, BOOLE
 		return;
 
 	MSYS_Action=MSYS_NO_ACTION;
+#ifdef JA2_MACOS
+	static const bool traceInput = getenv("JA2_TRACE_INPUT") != NULL;
+	if (traceInput && Type != MOUSE_POS) fprintf(stderr, "input: event %u at %u,%u\n", (unsigned)Type, (unsigned)Xcoord, (unsigned)Ycoord);
+#endif
 	switch(Type)
 	{
 		case LEFT_BUTTON_DOWN:
@@ -903,6 +907,10 @@ void MSYS_UpdateMouseRegion(void)
 							}
 						}
 
+#ifdef JA2_MACOS
+						if (getenv("JA2_TRACE_INPUT")) fprintf(stderr, "input: region %u [%d,%d-%d,%d] reason 0x%x\n", (unsigned)MSYS_CurrRegion->IDNumber,
+							(int)MSYS_CurrRegion->RegionTopLeftX, (int)MSYS_CurrRegion->RegionTopLeftY, (int)MSYS_CurrRegion->RegionBottomRightX, (int)MSYS_CurrRegion->RegionBottomRightY, (unsigned)ButtonReason);
+#endif
 						(*(MSYS_CurrRegion->ButtonCallback))(MSYS_CurrRegion,ButtonReason);
 					}
 				}

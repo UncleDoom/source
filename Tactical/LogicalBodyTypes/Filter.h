@@ -122,7 +122,7 @@ public:
 	void AddCriterion(UINT32 type, INT32 value1, INT32 value2);
 	void AddCriterion(UINT32 type, NumberList& list);
 	void AddCriterion(UINT32 type, Filter* filter);
-	void Dump(std::wstringstream& stream);
+	void Dump(ja2_wstringstream& stream);
 	bool Match(SOLDIERTYPE* pSoldier);
 
 private:

@@ -7,6 +7,14 @@
 
 auto FormatMoney(INT32 iNumber) -> std::wstring
 {
+#ifdef JA2_MACOS
+	// ja2_wstringstream has no locale support: insert thousands separators by hand (en_US style)
+	wchar_t tmp[32]; swprintf(tmp, L"%lld", iNumber < 0 ? -(long long)iNumber : (long long)iNumber);
+	std::wstring digits = tmp;
+	std::wstring out;
+	for (size_t i = 0; i < digits.size(); ++i) { if (i && (digits.size() - i) % 3 == 0) out.push_back(L','); out.push_back(digits[i]); }
+	return std::wstring(L"$") + (iNumber < 0 ? L"-" : L"") + out;
+#else
     static std::wstringstream wss([] {
         std::wstringstream ss;
         try {
@@ -21,6 +29,7 @@ auto FormatMoney(INT32 iNumber) -> std::wstring
     wss << iNumber;
 
     return L"$" + wss.str();
+#endif
 }
 
 BOOLEAN LoadItemInfo(UINT16 ubIndex, STR16 pNameString, STR16 pInfoString )
@@ -409,13 +418,27 @@ void ParseCommandLine (
 // convert UTF-8 string to wstring
 std::wstring utf8_to_wstring(const std::string& str)
 {
+#ifdef JA2_MACOS
+	std::wstring out(str.size() + 1, L'\0');
+	int n = MultiByteToWideChar(CP_UTF8, 0, str.c_str(), (int)str.size(), &out[0], (int)out.size());
+	out.resize(n > 0 ? n : 0);
+	return out;
+#else
 	std::wstring_convert<std::codecvt_utf8<wchar_t>> myconv;
 	return myconv.from_bytes(str);
+#endif
 }
 
 // convert wstring to UTF-8 string
 std::string wstring_to_utf8(const std::wstring& str)
 {
+#ifdef JA2_MACOS
+	std::string out(str.size() * 3 + 1, '\0');
+	int n = WideCharToMultiByte(CP_UTF8, 0, str.c_str(), (int)str.size(), &out[0], (int)out.size(), NULL, NULL);
+	out.resize(n > 0 ? n : 0);
+	return out;
+#else
 	std::wstring_convert<std::codecvt_utf8<wchar_t>> myconv;
 	return myconv.to_bytes(str);
+#endif
 }

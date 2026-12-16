@@ -258,7 +258,7 @@ namespace sgp
 		// compatibility with vfs::Exception
 		Exception(WString const& msg, vfs::Exception& ex SGP_CALLER_LOCATION);
 
-		virtual const char* what() const throw();
+		virtual const char* what() const noexcept;
 
 		struct Excp
 		{
@@ -274,7 +274,7 @@ namespace sgp
 #define SGP_RETHROW(msg, ex)				throw sgp::Exception( (msg), (ex) SGP_GET_CALLER_LOCATION )
 #define SGP_TRYCATCH_RETHROW(expr, msg)		try { (expr); } catch(std::exception &ex) { throw sgp::Exception((msg), (ex) SGP_GET_CALLER_LOCATION); }
 
-#define SGP_THROW_IFFALSE(cond, msg)		if((cond) == false) { throw sgp::Exception(msg SGP_GET_CALLER_LOCATION); }
+#define SGP_THROW_IFFALSE(cond, msg)		if(!(cond)) { throw sgp::Exception(msg SGP_GET_CALLER_LOCATION); }
 #define SGP_THROW_IFNULL(ptr, msg)			if((ptr) == NULL) { throw sgp::Exception(msg SGP_GET_CALLER_LOCATION); }
 
 #include <vfs/Core/vfs_debug.h>

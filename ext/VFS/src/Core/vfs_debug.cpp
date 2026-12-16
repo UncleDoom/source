@@ -34,6 +34,9 @@
 vfs::Exception::Exception(vfs::String const& text, vfs::String const& function, int line, const char* file)
 : std::exception() //(text.utf8().c_str())
 {
+#ifdef JA2_MACOS
+	if (getenv("JA2_TRACE_EXC")) { std::string u = text.utf8(); fprintf(stderr, "vfs::Exception: %s (%s:%d)\n", u.c_str(), file ? file : "?", line); }
+#endif
 	VFS_LOG_ERROR( text.c_str() );
 
 	time_t rawtime;
@@ -97,7 +100,7 @@ vfs::String vfs::Exception::getLastEntryString() const
 	if(!m_CallStack.empty())
 	{
 		CALLSTACK::const_reverse_iterator rit = m_CallStack.rbegin();
-		std::wstringstream wss;
+		ja2_wstringstream wss;
 		wss << rit->file.c_wcs()
 			<< L" (l. "
 			<< rit->line
@@ -127,7 +130,7 @@ vfs::String vfs::Exception::getExceptionString() const
 {
 	if(!m_CallStack.empty())
 	{
-		std::wstringstream wss;
+		ja2_wstringstream wss;
 		CALLSTACK::const_reverse_iterator rit = m_CallStack.rbegin();
 		for(; rit != m_CallStack.rend(); ++rit)
 		{

@@ -20,6 +20,12 @@
 
 
 #include <wchar.h>			// for wide-character strings
+#include <stdint.h>
+
+#ifdef JA2_MACOS
+// Must precede everything else: MSVC keywords and Win32 names used throughout the tree
+#include "compat/win_compat.h"
+#endif
 
 // *** SIR-TECH TYPE DEFINITIONS ***
 
@@ -29,9 +35,9 @@
 // HEY WIZARDRY DUDES, JA2 ISN'T THE ONLY PROGRAM WE COMPILE! :-)
 
 typedef unsigned int		UINT32;
-typedef signed __int64		INT64;		// WANNE - BMP: Used for Big Maps
+typedef int64_t				INT64;		// WANNE - BMP: Used for Big Maps
 typedef signed int			INT32;
-typedef unsigned __int64	UINT64;
+typedef uint64_t			UINT64;
 //typedef unsigned long long	UINT128;  //Madd:  Doing away with this redundant type
 
 // integers
@@ -44,14 +50,22 @@ typedef float			FLOAT;
 typedef double			DOUBLE;
 // strings
 typedef char			CHAR8;
+#ifdef JA2_MACOS
+typedef wchar_t		CHAR16;		// 2 bytes: macOS build uses -fshort-wchar (see compat/wchar_compat.h)
+#else
 typedef wchar_t			CHAR16;
+#endif
 typedef CHAR8 * 		STR;
 typedef CHAR8 *			STR8;
 typedef CHAR16 *		STR16;
 // flags (individual bits used)
 typedef unsigned char	FLAGS8;
 typedef unsigned short	FLAGS16;
+#ifdef JA2_MACOS
+typedef uint32_t		FLAGS32;		// unsigned long is 8 bytes on LP64
+#else
 typedef unsigned long	FLAGS32;
+#endif
 typedef UINT64			FLAGS64;
 // other
 typedef unsigned char	BOOLEAN;
@@ -59,7 +73,12 @@ typedef void *			PTR;
 typedef unsigned short	HNDL;
 typedef UINT8			BYTE;
 typedef CHAR8			STRING512[512];
+#ifdef JA2_MACOS
+// FileOpen() hands out a pointer disguised as a handle, so it must be pointer sized on LP64
+typedef uintptr_t		HWFILE;
+#else
 typedef UINT32			HWFILE;
+#endif
 
 #define SGPFILENAME_LEN 100
 typedef CHAR8 SGPFILENAME[SGPFILENAME_LEN];	

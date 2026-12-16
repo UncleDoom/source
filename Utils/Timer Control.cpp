@@ -721,6 +721,11 @@ static void InnerTimerNotify(INT32 timer)
 static void BroadcastTimerNotify(INT32 timer)
 {
 	EnterCriticalSection(&gcsNotifyLock);
+#ifdef JA2_MACOS
+	// no SEH on this target: InnerTimerNotify already catches C++ exceptions; leave the lock via RAII
+	struct Unlock { ~Unlock() { LeaveCriticalSection(&gcsNotifyLock); } } unlock;
+	InnerTimerNotify(timer);
+#else
 	__try
 	{
 		__try { InnerTimerNotify(timer); }
@@ -734,6 +739,7 @@ static void BroadcastTimerNotify(INT32 timer)
 	{
 		LeaveCriticalSection(&gcsNotifyLock);
 	}
+#endif
 }
 
 BOOLEAN UpdateTimeCounter( INT32 &counter, INT32 &iTimeLeft)

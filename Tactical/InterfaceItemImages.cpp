@@ -55,7 +55,7 @@ void MDItemVideoObjects::registerItem(UINT32 key, vfs::Path const& sFileName)
 
 bool MDItemVideoObjects::registerItemsFromFilePattern(vfs::Path const& sFilePattern)
 {
-	std::wstringstream wss;
+	ja2_wstringstream wss;
 	int item = 0;
 	vfs::CVirtualFileSystem::Iterator it = getVFS()->begin(sFilePattern);
 	if(it.end())

@@ -1,5 +1,8 @@
 #ifdef PROFILER_ENABLED
 
+#ifdef JA2_MACOS
+#include <mach/mach_time.h>
+#endif
 #include <sstream>
 
 #ifdef PERIODIC_PROFILING
@@ -98,7 +101,11 @@ void PerfManager::exitFunction()
 
 __int64 PerfManager::getCPUCount () const
 {
+#ifdef JA2_MACOS
+	return (__int64)mach_absolute_time();
+#else
 	_asm rdtsc
+#endif
 }
 
 bool PerfSort::operator ()(const PerfDatum& lhs, const PerfDatum&rhs) const
@@ -317,7 +324,11 @@ void PerfManager::exitFunction()
 
 __int64 PerfManager::getCPUCount () const
 {
+#ifdef JA2_MACOS
+	return (__int64)mach_absolute_time();
+#else
 	_asm rdtsc
+#endif
 }
 
 bool PerfSort::operator ()(const PerfDatum& lhs, const PerfDatum&rhs) const

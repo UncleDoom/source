@@ -119,7 +119,7 @@ UINT32 uiRed, uiGreen, uiBlue;
 	if((FontDefault < 0) || (FontDefault > MAX_FONTS))
 	{
 		//return;
-		std::wstringstream wss;
+		ja2_wstringstream wss;
 		wss << L"invalid font index ( " << FontDefault << L" )";
 		SGP_THROW(wss.str().c_str());
 	}
@@ -184,7 +184,7 @@ UINT32 uiRed, uiGreen, uiBlue;
 	if((FontDefault < 0) || (FontDefault > MAX_FONTS))
 	{
 		//return;
-		std::wstringstream wss;
+		ja2_wstringstream wss;
 		wss << L"invalid color background value ( " << ubBackground << L" )";
 		SGP_THROW(wss.str().c_str());
 	}

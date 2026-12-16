@@ -206,7 +206,7 @@ UINT32	guiSlgSaveLoadBtn;
 INT32	guiSaveLoadImage;
 
 INT32 guiNewButtonImage;
-INT32 guiPrevButton, guiNextButton;
+static INT32 guiPrevButton, guiNextButton;   // JA2_MACOS: also defined in "mercs Files.cpp"
 void BtnNewPrevButtonCallback(GUI_BUTTON *btn,INT32 reason);
 void BtnNewNextButtonCallback(GUI_BUTTON *btn,INT32 reason);
 UINT16 PAGE_SLOT = 0;

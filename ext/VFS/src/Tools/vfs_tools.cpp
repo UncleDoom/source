@@ -27,7 +27,7 @@
 template<>
 vfs::String vfs::toStringList<vfs::String>(std::list<vfs::String> const& rValList)
 {
-	std::wstringstream ss;
+	ja2_wstringstream ss;
 	std::list<vfs::String>::const_iterator cit = rValList.begin();
 	if(cit != rValList.end())
 	{

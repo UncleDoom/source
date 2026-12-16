@@ -1789,14 +1789,14 @@ static void * F_CALLBACKAPI SoundFileOpen(const STR8 pName)
 
 static void F_CALLBACKAPI SoundFileClose(void *uiHandle)
 {
-	FileClose((UINT32)uiHandle);
+	FileClose((HWFILE)uiHandle);
 }
 
 static INT F_CALLBACKAPI SoundFileRead(void *pBuffer, INT iSize, void *uiHandle)
 {
 	UINT32 uiActuallyRead;
 
-	FileRead((UINT32)uiHandle, pBuffer, iSize, &uiActuallyRead);
+	FileRead((HWFILE)uiHandle, pBuffer, iSize, &uiActuallyRead);
 	return(uiActuallyRead);
 }
 
@@ -1816,12 +1816,12 @@ static INT F_CALLBACKAPI SoundFileSeek(void *uiHandle, INT iPos, signed char cMo
 		uiHow = FILE_SEEK_FROM_START;
 	}
 
-	return(!FileSeek((UINT32)uiHandle, iPos, uiHow));
+	return(!FileSeek((HWFILE)uiHandle, iPos, uiHow));
 }
 
 static INT F_CALLBACKAPI SoundFileTell(void *uiHandle)
 {
-	return(FileGetPos((UINT32)uiHandle));
+	return(FileGetPos((HWFILE)uiHandle));
 }
 
 //*******************************************************************************
@@ -1915,6 +1915,8 @@ UINT32 uiSample;
 // FUNCTIONS TO SET / RESET SAMPLE FLAGS
 void SoundSetSampleFlags( UINT32 uiSample, UINT32 uiFlags )
 {
+	// uiSample == (UINT32)-1 means "no sample": on 32-bit that indexed element -1 harmlessly, on LP64 it is 4G elements away
+	if(uiSample >= SOUND_MAX_CACHED) return;
 	// CHECK FOR VALUE SAMPLE
 	if((pSampleList[ uiSample ].uiFlags&SAMPLE_ALLOCATED) )
 	{
@@ -1925,6 +1927,8 @@ void SoundSetSampleFlags( UINT32 uiSample, UINT32 uiFlags )
 
 void SoundRemoveSampleFlags( UINT32 uiSample, UINT32 uiFlags )
 {
+	// uiSample == (UINT32)-1 means "no sample": on 32-bit that indexed element -1 harmlessly, on LP64 it is 4G elements away
+	if(uiSample >= SOUND_MAX_CACHED) return;
 	// CHECK FOR VALID SAMPLE
 	if((pSampleList[ uiSample ].uiFlags&SAMPLE_ALLOCATED) )
 	{

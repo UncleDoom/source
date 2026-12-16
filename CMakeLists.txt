@@ -36,8 +36,20 @@ endif()
 # declares the ADDRESS_SANITIZER option and the _asan genexpr used below
 include(cmake/AddressSanitizer.cmake)
 
+if(APPLE)
+  # Native arm64 macOS port (see PORTING_MACOS.md). Windows-only pieces are skipped below.
+  set(JA2_MACOS ON)
+  add_compile_definitions(JA2_MACOS)
+  find_package(SDL2 REQUIRED CONFIG)
+  find_package(EXPAT REQUIRED)
+  # The source tree is MSVC-flavoured C++; these keep Apple clang as lenient as clang-cl is.
+  add_compile_options(-fshort-wchar -include "${CMAKE_SOURCE_DIR}/compat/wchar_compat.h"
+                      -fms-extensions -fdelayed-template-parsing -fno-omit-frame-pointer
+                      -Wno-everything -fno-delete-null-pointer-checks)
+else()
 # keep frame pointers in both MSVC and clang-cl
 add_compile_options(/Oy-)
+endif()
 
 if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
   add_compile_options(-fno-delete-null-pointer-checks)
@@ -58,6 +70,9 @@ if(NOT DEFINED CMAKE_MSVC_DEBUG_INFORMATION_FORMAT)
 endif()
 
 add_compile_definitions(CINTERFACE XML_STATIC VFS_STATIC VFS_WITH_SLF VFS_WITH_7ZIP)
+if(APPLE)
+  include_directories("${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/compat")
+endif()
 include_directories(
   "${CMAKE_SOURCE_DIR}/Ja2"
   "${CMAKE_SOURCE_DIR}/ext/VFS/include"
@@ -79,14 +94,30 @@ include_directories(
 )
 
 # external libraries
+if(APPLE)
+  # bundled zlib 1.2.8 trips over macOS's fdopen macro; use the SDK's zlib, keep the `zlib` target name libpng links to
+  find_package(ZLIB REQUIRED)
+  add_library(zlib INTERFACE)
+  target_link_libraries(zlib INTERFACE ZLIB::ZLIB)
+endif()
 add_subdirectory("ext/libpng")
+if(APPLE)
+  target_compile_definitions(libpng PRIVATE PNG_NO_ASSEMBLER_CODE)
+endif()
+if(NOT APPLE)
+  add_subdirectory("ext/zlib")
+endif()
 add_subdirectory("ext/libsmacker")
 add_subdirectory("ext/lua-5.1.5")
-add_subdirectory("ext/zlib")
 add_subdirectory("ext/VFS")
 target_link_libraries(bfVFS PRIVATE 7z)
 
-option(JA2_TESTS "Build the unit tests" ON)
+if(APPLE)
+  set(_ja2_tests_default OFF)
+else()
+  set(_ja2_tests_default ON)
+endif()
+option(JA2_TESTS "Build the unit tests" ${_ja2_tests_default})
 if(JA2_TESTS)
   set(INSTALL_GTEST OFF)
   add_subdirectory("ext/googletest")
@@ -128,17 +159,26 @@ add_compile_definitions(
 )
 
 # ja2export utility
+if(NOT APPLE)
 add_subdirectory("export/src")
+endif()
 
-option(BUILD_VFSTREE "Build vfstree, which lists every file in the VFS and where it came from" ON)
+if(APPLE)
+  set(_vfstree_default OFF)
+else()
+  set(_vfstree_default ON)
+endif()
+option(BUILD_VFSTREE "Build vfstree, which lists every file in the VFS and where it came from" ${_vfstree_default})
 if(BUILD_VFSTREE)
   add_subdirectory(vfstree)
 endif()
 
 # static libraries whose translation units don't rely on Application preprocessor definitions.
 add_subdirectory(lua)
+if(NOT APPLE)
 add_subdirectory(Multiplayer)
 add_subdirectory(wine)
+endif()
 
 # Rebuild the Bink import library rather than link the one the game ships: that one
 # is a 2002 long-format ordinal library, and only link.exe still binds it. lld-link
@@ -148,7 +188,7 @@ add_subdirectory(wine)
 #
 # asan builds skip this entirely: they compile no-op Bink stubs into the exe
 # (ja2_asan_link_binkw32_stub) so no binkw32.dll is imported at all.
-if(NOT ADDRESS_SANITIZER AND NOT binkw32_lib)
+if(NOT APPLE AND NOT ADDRESS_SANITIZER AND NOT binkw32_lib)
   # Only the name shape differs by toolchain: lib.exe prepends the x86 leading
   # underscore to every name in the .def, llvm-lib and llvm-dlltool take the name as
   # written. The checked-in file carries the underscore for the llvm tools, so strip
@@ -175,6 +215,16 @@ if(NOT ADDRESS_SANITIZER AND NOT binkw32_lib)
   set(binkw32_lib "${CMAKE_BINARY_DIR}/binkw32.lib")
 endif()
 
+if(APPLE)
+set(Ja2_Libraries
+EXPAT::EXPAT
+SDL2::SDL2
+bfVFS
+Lua
+smacker
+"-framework CoreFoundation"
+)
+else()
 set(Ja2_Libraries
 "${CMAKE_SOURCE_DIR}/libexpatMT.lib"
 "winmm.lib"
@@ -187,6 +237,7 @@ Multiplayer
 smacker
 wine
 )
+endif()
 # empty under asan (stubs compiled into the exe instead, see above)
 if(binkw32_lib)
   list(APPEND Ja2_Libraries "${binkw32_lib}")
@@ -246,6 +297,17 @@ foreach(app IN LISTS ApplicationTargets)
 
   # executable for the application, e.g. JA2.exe
   set(exe ${app})
+  if(APPLE)
+    # wchar16_libc.c: 2-byte wcslen/wmemcpy/... (libSystem's assume 4-byte wchar_t; libc++'s char_traits<wchar_t> calls them)
+    add_executable(${exe} sgp/sgp.cpp Multiplayer/mp_stub.cpp sgp/wchar16_libc.c)
+    target_link_libraries(${exe} PRIVATE ${Ja2_Libraries})
+    # std::wstring members are explicitly instantiated in sgp/macos_platform.cpp (2-byte wchar_t). Keep those symbols private
+    # to the executable: otherwise dyld's weak-symbol coalescing rebinds them to libc++.dylib's 4-byte-wchar_t versions.
+    target_link_options(${exe} PRIVATE
+      "LINKER:-unexported_symbol,__ZNSt3__112basic_stringIwNS_11char_traitsIwEENS_9allocatorIwEEE*"
+      "LINKER:-unexported_symbol,__ZNKSt3__112basic_stringIwNS_11char_traitsIwEENS_9allocatorIwEEE*")
+    set_target_properties(${exe} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+  else()
   add_executable(${exe} WIN32
     sgp/sgp.cpp
     Ja2/Res/ja2.rc
@@ -253,6 +315,7 @@ foreach(app IN LISTS ApplicationTargets)
   # RakNetLibStatic.lib was built against an older CRT and still calls
   # _vsnprintf, which the UCRT only exports through this compatibility library.
   target_link_libraries(${exe} PRIVATE ${Ja2_Libraries} legacy_stdio_definitions.lib)
+  endif()
   target_compile_definitions(${exe} PRIVATE ${compilationFlags} ${debugFlags})
 
   ja2_asan_link_binkw32_stub(${exe})
@@ -263,7 +326,9 @@ foreach(app IN LISTS ApplicationTargets)
   add_library(${language_library})
   target_sources(${language_library} PRIVATE ${i18nSrc})
   target_compile_definitions(${language_library} PRIVATE ${compilationFlags} ${debugFlags})
+  if(NOT APPLE)
   target_compile_options(${language_library} PRIVATE /w14062)
+  endif()
   target_link_libraries(${exe} PRIVATE ${language_library})
 
   # go through all game libraries again and link them to the app executable
@@ -275,7 +340,12 @@ foreach(app IN LISTS ApplicationTargets)
   target_link_libraries(${app}_Utils PRIVATE smacker)
 
   # for SGP only
-  target_link_libraries(${app}_sgp PRIVATE "ddraw.lib" "${PROJECT_SOURCE_DIR}/fmodvc.lib")
+  if(APPLE)
+    target_link_libraries(${app}_sgp PRIVATE SDL2::SDL2)
+    target_include_directories(${app}_sgp PRIVATE "${CMAKE_SOURCE_DIR}/ext/stb")
+  else()
+    target_link_libraries(${app}_sgp PRIVATE "ddraw.lib" "${PROJECT_SOURCE_DIR}/fmodvc.lib")
+  endif()
   target_link_libraries(${app}_sgp PRIVATE libpng)
   target_compile_definitions(${app}_sgp PRIVATE ${compilationFlags} ${debugFlags} NO_ZLIB_COMPRESSION)
 endforeach()

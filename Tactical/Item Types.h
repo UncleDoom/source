@@ -1310,7 +1310,11 @@ public:
 extern std::vector<POCKETTYPE> LBEPocketType;
 
 // THE_BOB : added for pocket popup definitions
+#ifdef JA2_MACOS
+extern std::map<UINT8,popupDef>& LBEPocketPopup;
+#else
 extern std::map<UINT8,popupDef> LBEPocketPopup;
+#endif
 
 typedef enum ePOCKET_TYPE
 {

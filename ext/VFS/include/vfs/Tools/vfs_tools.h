@@ -35,18 +35,19 @@ namespace vfs
 	template<typename CharType, typename ValueType>
 	std::basic_string<CharType> toString(ValueType const& rVal) 
 	{
-		std::basic_stringstream<CharType> tss;
+		ja2_wstringstream tss;
 		if( !(tss << std::fixed << rVal))
 		{
 			return std::basic_string<CharType>();
 		}
-		return tss.str();
+		std::wstring w = tss.str();
+		return std::basic_string<CharType>(w.begin(), w.end());
 	}
 
 	template<typename T_>
 	bool convertTo(vfs::String const& sStr, T_ &rVal)
 	{
-		std::wstringstream ss;
+		ja2_wstringstream ss;
 		ss.str(sStr.c_wcs());
 		if(!(ss >> rVal))
 		{
@@ -58,7 +59,7 @@ namespace vfs
 	template<typename T_>
 	vfs::String toStringList(std::list<T_> const& rValList)
 	{
-		std::wstringstream ss;
+		ja2_wstringstream ss;
 		typename std::list<T_>::const_iterator cit = rValList.begin();
 		if(cit != rValList.end())
 		{

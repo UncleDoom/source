@@ -1625,7 +1625,7 @@ BOOLEAN DisplayMercsInventory(UINT8 ubMercID)
 				}
 				else
 				{
-					std::wstringstream wss;
+					ja2_wstringstream wss;
 					wss << L"Number of images in VObject [" << hVObject->usNumberOfObjects
 						<< L"] is smaller than the requested index [" << (int)pItem->ubGraphicNum << L"]";
 					SGP_THROW(wss.str().c_str());

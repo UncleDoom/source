@@ -28,7 +28,9 @@
 #include <excpt.h>
 #include "INIReader.h"
 #include "connect.h"
+#ifndef JA2_MACOS
 #include "wine.h"
+#endif
 #include "Intro.h"
 #include <Music Control.h>
 #include <language.hpp>
@@ -738,7 +740,11 @@ int PASCAL WinMain(HINSTANCE hInstance,	HINSTANCE hPrevInstance, LPSTR pCommandL
 	UINT32			uiTimer = 0;
 
 	// Make sure the game works out of the box on Linux/macOS/Android (WINE)
+#ifdef JA2_MACOS
+	if (false)
+#else
 	if (wine_add_dll_overrides())
+#endif
 	{
 		/* newly added dll overrides only work after a restart */
 		char exe_path[MAX_PATH] = { 0 };
@@ -948,7 +954,11 @@ void GetRuntimeSettings( )
 	int		iMaximize;
 
 	/* Detect cnc-ddraw and disable windowed mode */
+#ifdef JA2_MACOS
+	BOOL bCncDdraw = FALSE;
+#else
 	BOOL bCncDdraw = GetProcAddress(GetModuleHandleW(L"ddraw.dll"), "GameHandlesClose") != NULL;
+#endif
 	
 	vfs::PropertyContainer oProps;
 	oProps.initFromIniFile(GAME_INI_FILE);
@@ -1390,6 +1400,9 @@ static void SGPGameLoop()
 	}
 }
 
+#ifdef JA2_MACOS
+#include <cxxabi.h>
+#endif
 static bool CallGameLoop(bool wait)
 {
 	static int numUnsuccessfulTries = 0;
@@ -1403,6 +1416,25 @@ static bool CallGameLoop(bool wait)
 			return false;
 	}
 
+#ifdef JA2_MACOS
+	{
+		Ja2CsLeave csGuard(&gcsGameLoop);
+		try
+		{
+			SGPGameLoop();
+			numUnsuccessfulTries = 0;
+		}
+		catch (sgp::Exception &ex) { fprintf(stderr, "Game loop: sgp::Exception: %s\n", ex.what()); ++numUnsuccessfulTries; }
+		catch (vfs::Exception &ex) { fprintf(stderr, "Game loop: vfs::Exception: %s\n", ex.getExceptionString().utf8().c_str()); ++numUnsuccessfulTries; }
+		catch (std::exception &ex) { fprintf(stderr, "Game loop: std::exception: %s\n", ex.what()); ++numUnsuccessfulTries; }
+		catch (...)
+		{
+			std::type_info *t = abi::__cxa_current_exception_type();
+			fprintf(stderr, "Game loop: exception of type %s\n", t ? t->name() : "?");
+			++numUnsuccessfulTries;
+		}
+	}
+#else
 	__try
 	{
 		__try
@@ -1419,6 +1451,8 @@ static bool CallGameLoop(bool wait)
 		LeaveCriticalSection(&gcsGameLoop);
 	}
 
+#endif
+
 	// Give it several attempts to recover from random exceptions and to display error screen
 	if (numUnsuccessfulTries > 5)
 		ShutdownWithErrorBox("Unhandled exception. Unable to recover.");
@@ -1426,3 +1460,14 @@ static bool CallGameLoop(bool wait)
 	return true;
 }
 
+#ifdef JA2_MACOS
+#include <unistd.h>
+int main(int argc, char **argv)
+{
+	// TODO: forward argv to GetCommandLineW()
+	(void)argc; (void)argv;
+	// Not started from a terminal (Finder, open): keep diagnostics (crash backtraces, exceptions) in ja2_macos.log
+	if (!isatty(2)) { freopen("ja2_macos.log", "w", stderr); setvbuf(stderr, NULL, _IONBF, 0); }
+	return WinMain(NULL, NULL, (LPSTR)"", 1);
+}
+#endif

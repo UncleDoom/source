@@ -1,3 +1,10 @@
+if(APPLE)
+set(sgpPlatformSrc "${CMAKE_CURRENT_SOURCE_DIR}/macos_platform.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/fmod_sdl.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/ddraw_sdl.cpp" "${CMAKE_SOURCE_DIR}/ext/stb/stb_vorbis.c")
+set_source_files_properties("${CMAKE_SOURCE_DIR}/ext/stb/stb_vorbis.c" PROPERTIES COMPILE_OPTIONS "-w")
+set(sgpWinFontSrc "${CMAKE_CURRENT_SOURCE_DIR}/WinFont stub.cpp")
+else()
+set(sgpWinFontSrc "${CMAKE_CURRENT_SOURCE_DIR}/WinFont.cpp")
+endif()
 set(sgpSrc
 "${CMAKE_CURRENT_SOURCE_DIR}/BufferMan.cpp"
 "${CMAKE_CURRENT_SOURCE_DIR}/Button Sound Control.cpp"
@@ -31,5 +38,6 @@ set(sgpSrc
 "${CMAKE_CURRENT_SOURCE_DIR}/vobject.cpp"
 "${CMAKE_CURRENT_SOURCE_DIR}/vobject_blitters.cpp"
 "${CMAKE_CURRENT_SOURCE_DIR}/vsurface.cpp"
-"${CMAKE_CURRENT_SOURCE_DIR}/WinFont.cpp"
+${sgpWinFontSrc}
+${sgpPlatformSrc}
 PARENT_SCOPE)

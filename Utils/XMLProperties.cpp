@@ -213,7 +213,7 @@ bool vfs::PropertyContainer::initFromXMLFile(vfs::Path const& sFileName, vfs::Pr
 
 	if(!XML_Parse(parser, &buffer[0], size, TRUE))
 	{
-		std::wstringstream wss;
+		ja2_wstringstream wss;
 		wss << L"XML Parser Error in Groups.xml: "
 			<< vfs::String::as_utf16(XML_ErrorString(XML_GetErrorCode(parser))) 
 			<< L" at line "

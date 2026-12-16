@@ -406,6 +406,14 @@ typedef struct SoldierID
 			i = TOTAL_SOLDIERS;
 	}
 
+#ifdef JA2_MACOS
+	// LP64: long / size_t / lua_Integer are 8 bytes and would otherwise be ambiguous
+	constexpr SoldierID( const long val ) : i( (val > TOTAL_SOLDIERS || val < 0) ? TOTAL_SOLDIERS : (UINT16)val ) {}
+	constexpr SoldierID( const unsigned long val ) : i( (val > TOTAL_SOLDIERS) ? TOTAL_SOLDIERS : (UINT16)val ) {}
+	constexpr SoldierID( const long long val ) : i( (val > TOTAL_SOLDIERS || val < 0) ? TOTAL_SOLDIERS : (UINT16)val ) {}
+	constexpr SoldierID( const unsigned long long val ) : i( (val > TOTAL_SOLDIERS) ? TOTAL_SOLDIERS : (UINT16)val ) {}
+#endif
+
 	// No conversions from 8-bit integers!
 	SoldierID( const UINT8 ) = delete;
 	SoldierID( const INT8 ) = delete;
@@ -427,6 +435,11 @@ typedef struct SoldierID
 	}
 } SoldierID;
 
+#ifdef JA2_MACOS
+inline size_t operator+(const size_t lhs, const SoldierID rhs) { return lhs + rhs.i; }
+inline size_t operator+(const SoldierID lhs, const size_t rhs) { return lhs.i + rhs; }
+inline size_t operator-(const size_t lhs, const SoldierID rhs) { return lhs - rhs.i; }
+#endif
 inline bool operator==(const SoldierID lhs, const SoldierID rhs) { return lhs.i == rhs.i; }
 inline bool operator==(const SoldierID lhs, const int rhs) { return lhs.i == rhs; }
 inline bool operator==(const SoldierID lhs, const UINT32 rhs) { return lhs.i == rhs; }

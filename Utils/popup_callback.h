@@ -3,6 +3,12 @@
 
 	#include "sgp.h"	
 
+// MSVC converted function pointers to void* implicitly; ISO C++ (clang) does not.
+struct popupFnPtr {
+	void *p;
+	popupFnPtr(void *q) : p(q) {}
+	template<class R, class... A> popupFnPtr(R (*f)(A...)) : p(reinterpret_cast<void *>(f)) {}
+};
 	class popupCallback;
 
 	template <typename R, typename P1>	class popupCallbackFunction;
@@ -13,7 +19,7 @@
 		popupCallback(void){}
 		~popupCallback(void){}
 
-		virtual void bind(void* newFun) = 0;
+		virtual void bind(popupFnPtr newFun) = 0;
 		virtual bool call(void) = 0;
 	};
 
@@ -28,8 +34,8 @@
 		P3 param_3;
 	public:
 		popupCallbackFunction3(void);
-		popupCallbackFunction3(void * newFun, P1 param, P2 param2, P3 param3);
-		virtual void bind(void * newFun);
+		popupCallbackFunction3(popupFnPtr newFun, P1 param, P2 param2, P3 param3);
+		virtual void bind(popupFnPtr newFun);
 		virtual bool call(void);	
 	};
 
@@ -42,16 +48,16 @@
 	};
 
 	template<typename R,typename P1,typename P2,typename P3>
-	popupCallbackFunction3<R,P1,P2,P3>::popupCallbackFunction3(void * newFun, P1 param, P2 param2, P3 param3){
-		this->fun = static_cast< R(*)(P1,P2,P3)>(newFun);
+	popupCallbackFunction3<R,P1,P2,P3>::popupCallbackFunction3(popupFnPtr newFun, P1 param, P2 param2, P3 param3){
+		this->fun = reinterpret_cast<R(*)(P1,P2,P3)>(newFun.p);
 		this->param_1 = param;
 		this->param_2 = param2;
 		this->param_3 = param3;
 	};
 
 	template<typename R,typename P1,typename P2,typename P3>
-	void popupCallbackFunction3<R,P1,P2,P3>::bind(void * newFun){
-			this->fun = static_cast< R(*)(P1,P2,P3)>(newFun);
+	void popupCallbackFunction3<R,P1,P2,P3>::bind(popupFnPtr newFun){
+			this->fun = reinterpret_cast<R(*)(P1,P2,P3)>(newFun.p);
 	};
 
 	template<typename R,typename P1,typename P2,typename P3>
@@ -70,8 +76,8 @@
 		P3 param_3;
 	public:
 		popupCallbackFunction3(void);
-		popupCallbackFunction3(void * newFun, P1 param, P2 param2, P3 param3);
-		virtual void bind(void * newFun);
+		popupCallbackFunction3(popupFnPtr newFun, P1 param, P2 param2, P3 param3);
+		virtual void bind(popupFnPtr newFun);
 		virtual bool call(void);	
 	};
 
@@ -84,16 +90,16 @@
 	};
 
 	template<typename P1,typename P2,typename P3>
-	popupCallbackFunction3<void,P1,P2,P3>::popupCallbackFunction3(void * newFun, P1 param, P2 param2, P3 param3){
-		this->fun = static_cast< void(*)(P1,P2,P3)>(newFun);
+	popupCallbackFunction3<void,P1,P2,P3>::popupCallbackFunction3(popupFnPtr newFun, P1 param, P2 param2, P3 param3){
+		this->fun = reinterpret_cast<void(*)(P1,P2,P3)>(newFun.p);
 		this->param_1 = param;
 		this->param_2 = param2;
 		this->param_3 = param3;
 	};
 
 	template<typename P1,typename P2,typename P3>
-	void popupCallbackFunction3<void,P1,P2,P3>::bind(void * newFun){
-		this->fun = static_cast< void(*)(P1,P2,P3)>(newFun);
+	void popupCallbackFunction3<void,P1,P2,P3>::bind(popupFnPtr newFun){
+		this->fun = reinterpret_cast<void(*)(P1,P2,P3)>(newFun.p);
 	};
 
 	template<typename P1,typename P2,typename P3>
@@ -112,8 +118,8 @@
 		P2 param_2;
 	public:
 		popupCallbackFunction2(void);
-		popupCallbackFunction2(void * newFun, P1 param, P2 param2);
-		virtual void bind(void * newFun);
+		popupCallbackFunction2(popupFnPtr newFun, P1 param, P2 param2);
+		virtual void bind(popupFnPtr newFun);
 		virtual bool call(void);	
 	};
 
@@ -125,15 +131,15 @@
 	};
 
 	template<typename R,typename P1,typename P2>
-	popupCallbackFunction2<R,P1,P2>::popupCallbackFunction2(void * newFun, P1 param, P2 param2){
-			this->fun = static_cast< R(*)(P1,P2)>(newFun);
+	popupCallbackFunction2<R,P1,P2>::popupCallbackFunction2(popupFnPtr newFun, P1 param, P2 param2){
+			this->fun = reinterpret_cast<R(*)(P1,P2)>(newFun.p);
 			this->param_1 = param;
 			this->param_2 = param2;
 	};
 
 	template<typename R,typename P1,typename P2>
-	void popupCallbackFunction2<R,P1,P2>::bind(void * newFun){
-			this->fun = static_cast< R(*)(P1,P2)>(newFun);
+	void popupCallbackFunction2<R,P1,P2>::bind(popupFnPtr newFun){
+			this->fun = reinterpret_cast<R(*)(P1,P2)>(newFun.p);
 	};
 
 	template<typename R,typename P1,typename P2>
@@ -151,8 +157,8 @@
 		P2 param_2;
 	public:
 		popupCallbackFunction2(void);
-		popupCallbackFunction2(void * newFun, P1 param, P2 param2);
-		virtual void bind(void * newFun);
+		popupCallbackFunction2(popupFnPtr newFun, P1 param, P2 param2);
+		virtual void bind(popupFnPtr newFun);
 		virtual bool call(void);	
 	};
 
@@ -164,15 +170,15 @@
 	};
 
 	template<typename P1,typename P2>
-	popupCallbackFunction2<void,P1,P2>::popupCallbackFunction2(void * newFun, P1 param, P2 param2){
-			this->fun = static_cast< void(*)(P1,P2)>(newFun);
+	popupCallbackFunction2<void,P1,P2>::popupCallbackFunction2(popupFnPtr newFun, P1 param, P2 param2){
+			this->fun = reinterpret_cast<void(*)(P1,P2)>(newFun.p);
 			this->param_1 = param;
 			this->param_2 = param2;
 	};
 
 	template<typename P1,typename P2>
-	void popupCallbackFunction2<void,P1,P2>::bind(void * newFun){
-			this->fun = static_cast< void(*)(P1,P2)>(newFun);
+	void popupCallbackFunction2<void,P1,P2>::bind(popupFnPtr newFun){
+			this->fun = reinterpret_cast<void(*)(P1,P2)>(newFun.p);
 	};
 
 	template<typename P1,typename P2>
@@ -190,8 +196,8 @@
 		P1 param_1;
 	public:
 		popupCallbackFunction(void);
-		popupCallbackFunction(void * newFun, P1 param);
-		virtual void bind(void * newFun);
+		popupCallbackFunction(popupFnPtr newFun, P1 param);
+		virtual void bind(popupFnPtr newFun);
 		virtual bool call(void);	
 	};
 
@@ -202,14 +208,14 @@
 	};
 
 	template<typename R,typename P1>
-	popupCallbackFunction<R,P1>::popupCallbackFunction(void * newFun, P1 param){
-			this->fun = static_cast< R(*)(P1)>(newFun);
+	popupCallbackFunction<R,P1>::popupCallbackFunction(popupFnPtr newFun, P1 param){
+			this->fun = reinterpret_cast<R(*)(P1)>(newFun.p);
 			this->param_1 = param;
 	};
 
 	template<typename R,typename P1>
-	void popupCallbackFunction<R,P1>::bind(void * newFun){
-			this->fun = static_cast< R(*)(P1)>(newFun);
+	void popupCallbackFunction<R,P1>::bind(popupFnPtr newFun){
+			this->fun = reinterpret_cast<R(*)(P1)>(newFun.p);
 	};
 
 	template<typename R,typename P1>
@@ -225,8 +231,8 @@
 		P1 param_1;
 	public:
 		popupCallbackFunction(void);
-		popupCallbackFunction(void * newFun, P1 param);
-		virtual void bind(void * newFun);
+		popupCallbackFunction(popupFnPtr newFun, P1 param);
+		virtual void bind(popupFnPtr newFun);
 		virtual bool call(void);	
 	};
 
@@ -237,14 +243,14 @@
 	};
 
 	template<typename P1>
-	popupCallbackFunction<void,P1>::popupCallbackFunction(void * newFun, P1 param){
-			this->fun = static_cast< void(*)(P1)>(newFun);
+	popupCallbackFunction<void,P1>::popupCallbackFunction(popupFnPtr newFun, P1 param){
+			this->fun = reinterpret_cast<void(*)(P1)>(newFun.p);
 			this->param_1 = param;
 	};
 
 	template<typename P1>
-	void popupCallbackFunction<void,P1>::bind(void * newFun){
-			this->fun = static_cast< void(*)(P1)>(newFun);
+	void popupCallbackFunction<void,P1>::bind(popupFnPtr newFun){
+			this->fun = reinterpret_cast<void(*)(P1)>(newFun.p);
 	};
 
 
@@ -265,8 +271,8 @@
 		R (*fun)(void);
 	public:
 		popupCallbackFunction(void);
-		popupCallbackFunction(void * newFun);
-		virtual void bind(void * newFun);
+		popupCallbackFunction(popupFnPtr newFun);
+		virtual void bind(popupFnPtr newFun);
 		virtual bool call(void);	
 	};
 
@@ -276,13 +282,13 @@
 	};
 
 	template<typename R>
-	popupCallbackFunction<R,void>::popupCallbackFunction(void * newFun){
-			this->fun = static_cast< R(*)(void)>(newFun);
+	popupCallbackFunction<R,void>::popupCallbackFunction(popupFnPtr newFun){
+			this->fun = reinterpret_cast<R(*)(void)>(newFun.p);
 	};
 
 	template<typename R>
-	void popupCallbackFunction<R,void>::bind(void * newFun){
-			this->fun = static_cast< R(*)(void)>(newFun);
+	void popupCallbackFunction<R,void>::bind(popupFnPtr newFun){
+			this->fun = reinterpret_cast<R(*)(void)>(newFun.p);
 	};
 
 	template<typename R>
@@ -305,11 +311,11 @@
 		popupCallbackFunction(void){
 			this->fun = 0;
 		};
-		popupCallbackFunction(void * newFun){
-			this->fun = static_cast< void(*)(void)>(newFun);
+		popupCallbackFunction(popupFnPtr newFun){
+			this->fun = reinterpret_cast<void(*)(void)>(newFun.p);
 		};
-		virtual void bind(void * newFun){
-			this->fun = static_cast< void(*)(void)>(newFun);
+		virtual void bind(popupFnPtr newFun){
+			this->fun = reinterpret_cast<void(*)(void)>(newFun.p);
 		};
 		virtual bool call(void){
 			try { 
@@ -329,8 +335,8 @@
 		popupCallbackLua(CHAR16 * newFunctionName){
 			this->functionName = newFunctionName;
 		};
-		virtual void bind(void * newFun){
-			this->functionName = static_cast< CHAR16* >(newFun);
+		virtual void bind(popupFnPtr newFun){
+			this->functionName = static_cast< CHAR16* >(newFun.p);
 		};
 		virtual bool call(void){
 			return true;

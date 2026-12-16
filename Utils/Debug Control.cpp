@@ -62,6 +62,9 @@ static struct LiveLog {
 
 void LiveMessage( CHAR8 *strMessage)
 {
+#ifdef JA2_MACOS
+	if (getenv("JA2_TRACE_EXC")) fprintf(stderr, "LiveMessage: %s\n", strMessage);
+#endif
 	SGP_LOG(s_LiveLog.id, strMessage);
 }
 void MPDebugMsg( CHAR8 *strMessage)

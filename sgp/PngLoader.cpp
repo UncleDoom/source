@@ -194,7 +194,7 @@ static inline void setFlag(UINT8 &flags, char const* sFlag)
 	/*0x20*/ else if(strcmp(sFlag, "AUX_USES_LAND_Z") == 0)			flags |= AUX_USES_LAND_Z;
 	else
 	{
-		std::wstringstream wss;
+		ja2_wstringstream wss;
 		wss << L"Unknown flag [" << vfs::String::as_utf16(sFlag) << L"]";
 		SGP_THROW(wss.str().c_str());
 	}
@@ -427,7 +427,7 @@ bool IndexedSTIImage::readAppDataFromXMLFile(HIMAGE hImage, vfs::tReadableFile* 
 	{
 		if(!XML_Parse(parser, &vBuffer[0], uiSize, TRUE))
 		{
-			std::wstringstream wss;
+			ja2_wstringstream wss;
 			wss << L"XML Parser Error in Groups.xml: " 
 				<< vfs::String(XML_ErrorString(XML_GetErrorCode(parser))).c_wcs()
 				<< L" at line " 
@@ -629,7 +629,7 @@ bool LoadPNGFileToImage(HIMAGE hImage, UINT16 fContents)
 	}
 	else
 	{
-		std::wstringstream wss;
+		ja2_wstringstream wss;
 		wss << L"Unknown image datatype : channels = " << (int)(fpng.Info()->channels) 
 			<< L", bit depth = " << (int)(fpng.Info()->bit_depth);
 		SGP_THROW(wss.str().c_str());
@@ -683,7 +683,7 @@ bool LoadJPCFileToImage(HIMAGE hImage, UINT16 fContents)
 		{
 			if( vfs::StrCmp::Equal(fname.substr(dot,fname.length()-dot), CONST_DOTPNG) )
 			{
-				std::wstringstream bss;
+				ja2_wstringstream bss;
 				bss.str( fname.substr(0,dot) );
 				int index;
 				bss >> index;
@@ -733,7 +733,7 @@ bool LoadJPCFileToImage(HIMAGE hImage, UINT16 fContents)
 				}
 				else
 				{
-					std::wstringstream wss;
+					ja2_wstringstream wss;
 					wss << L"Unknown image datatype : channels = " << (int)(lpng.Info()->channels)
 						<< L", bit depth = " << (int)(lpng.Info()->bit_depth);
 					SGP_THROW(wss.str().c_str());
@@ -743,7 +743,7 @@ bool LoadJPCFileToImage(HIMAGE hImage, UINT16 fContents)
 		}
 		catch(std::exception &ex)
 		{
-			std::wstringstream wss;
+			ja2_wstringstream wss;
 			wss << L"Loading PNG image from file '"
 				<< oFile->getPath().c_wcs()
 				<< L"' failed";
@@ -789,7 +789,7 @@ bool LoadJPCFileToImage(HIMAGE hImage, UINT16 fContents)
 					}
 					else
 					{
-						std::wstringstream wss;
+						ja2_wstringstream wss;
 						wss << L"PNG file '" << (*fit)->getName()() << L" @ " << oFile->getPath()() << L"' is not a paletted image";
 						SGP_THROW(wss.str().c_str());
 					}
@@ -797,7 +797,7 @@ bool LoadJPCFileToImage(HIMAGE hImage, UINT16 fContents)
 			}
 			catch(std::exception& ex)
 			{
-				std::wstringstream wss;
+				ja2_wstringstream wss;
 				wss << L"Loading PNG image [" << findex << L"] from file '"	<< oFile->getPath().c_wcs() << L"' failed";
 				SGP_RETHROW(wss.str().c_str(), ex);
 			}

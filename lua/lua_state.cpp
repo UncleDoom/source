@@ -69,7 +69,7 @@ bool LuaState::CallFunction(const char* function_name)
 			if( lua_pcall(_L, 0, 1, 0) != 0 )
 			{
 				std::string err = lua_tostring(_L, -1);
-				std::wstringstream wss;
+				ja2_wstringstream wss;
 				wss << L"Execution of lua function '" << vfs::String::as_utf16(function_name) << L"' failed : ";
 				wss << vfs::String::as_utf16(err);
 				SGP_THROW(wss.str().c_str());
