@@ -30,6 +30,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <sstream>
+#ifdef __APPLE__
+#	include <mach-o/dyld.h>
+#	include <climits>
+#	include <cerrno>
+#endif
 
 #ifndef WIN32
 #	include "errno.h"
@@ -299,6 +304,18 @@ void vfs::OS::getExecutablePath(vfs::Path& sDir, vfs::Path& sFile)
 			(!vfs::Settings::getUseUnicode() ? L"no unicode" : L"unicode") <<
 			L"],  error code : " << code << _BS::wget);
 	}
+#elif defined(__APPLE__)
+	// macOS has no /proc: ask dyld for the executable path, then resolve symlinks
+	char raw[PATH_MAX];
+	uint32_t raw_size = sizeof(raw);
+	char buf[PATH_MAX];
+	if(_NSGetExecutablePath(raw, &raw_size) != 0 || realpath(raw, buf) == NULL)
+	{
+		vfs::String err = strerror(errno);
+		VFS_THROW(err);
+	}
+	vfs::Path exedir(buf);
+	exedir.splitLast(sDir, sFile);
 #else
 	char buf[256];
 	ssize_t size = readlink("/proc/self/exe", buf, 256);
