@@ -30,6 +30,7 @@ int g_rate = 44100, g_err = FMOD_ERR_NONE, g_numCh = 64, g_masterVol = 255;
 FSOUND_OPENCALLBACK g_open = nullptr; FSOUND_CLOSECALLBACK g_close = nullptr; FSOUND_READCALLBACK g_read = nullptr;
 FSOUND_SEEKCALLBACK g_seek = nullptr; FSOUND_TELLCALLBACK g_tell = nullptr;
 char g_driverName[] = "SDL2 audio";
+char g_failReason[96] = "";   // why the last FSOUND_Stream_Open failed (see FSOUND_MacGetLastFailure)
 
 void mix(void *, Uint8 *out, int bytes) {
 	int16_t *o = (int16_t *)out; int frames = bytes / 4;
@@ -106,6 +107,10 @@ bool decodeImaAdpcm(const unsigned char *data, size_t dlen, int ch, size_t block
 }
 
 bool decode(const unsigned char *d, size_t n, FSOUND_STREAM *s) {
+	if (n > 3 && (!memcmp(d, "ID3", 3) || (d[0] == 0xFF && (d[1] & 0xE0) == 0xE0))) {
+		snprintf(g_failReason, sizeof g_failReason, "MP3 is not supported by the macOS sound backend yet (TODO: add a decoder)");
+		return false;
+	}
 	if (n > 12 && !memcmp(d, "RIFF", 4) && !memcmp(d + 8, "WAVE", 4)) {
 		size_t p = 12; int fmt = 0, ch = 0, bits = 0, rate = 0, blockAlign = 0; const unsigned char *data = nullptr; size_t dlen = 0;
 		while (p + 8 <= n) {
@@ -117,11 +122,11 @@ bool decode(const unsigned char *d, size_t n, FSOUND_STREAM *s) {
 		if (!data || ch < 1 || ch > 2) return false;
 		s->channels = ch; s->rate = rate;
 		if (fmt == 0x11) return decodeImaAdpcm(data, dlen, ch, (size_t)blockAlign, s->pcm);
-		if (fmt != 1 && fmt != 3) return false;   // other compressed formats (e.g. MS ADPCM 0x02) unsupported
+		if (fmt != 1 && fmt != 3) { snprintf(g_failReason, sizeof g_failReason, "unsupported WAV format 0x%x", fmt); return false; }   // e.g. MS ADPCM 0x02
 		if (fmt == 1 && bits == 16) { s->pcm.resize(dlen / 2); memcpy(s->pcm.data(), data, s->pcm.size() * 2); }
 		else if (fmt == 1 && bits == 8) { s->pcm.resize(dlen); for (size_t i = 0; i < dlen; ++i) s->pcm[i] = (int16_t)((data[i] - 128) << 8); }
 		else if (fmt == 3 && bits == 32) { s->pcm.resize(dlen / 4); for (size_t i = 0; i < s->pcm.size(); ++i) { float f; memcpy(&f, data + i * 4, 4); f = f > 1 ? 1 : f < -1 ? -1 : f; s->pcm[i] = (int16_t)(f * 32767); } }
-		else return false;
+		else { snprintf(g_failReason, sizeof g_failReason, "unsupported WAV format 0x%x / %d bits", fmt, bits); return false; }
 		return true;
 	}
 	if (n > 4 && !memcmp(d, "OggS", 4)) {
@@ -156,10 +161,13 @@ signed char F_API FSOUND_Init(int mixrate, int maxch, unsigned int) {
 }
 void F_API FSOUND_Close() { if (g_dev) { SDL_CloseAudioDevice(g_dev); g_dev = 0; } for (auto &c : g_ch) c = Channel(); }
 
+const char *FSOUND_MacGetLastFailure() { return g_failReason; }
+
 FSOUND_STREAM *F_API FSOUND_Stream_Open(const STR8 name_or_data, unsigned int mode, int, int length) {
+	snprintf(g_failReason, sizeof g_failReason, "unknown or damaged sound file");
 	std::vector<unsigned char> file; const unsigned char *d; size_t n;
 	if (mode & FSOUND_LOADMEMORY) { d = (const unsigned char *)name_or_data; n = (size_t)length; }
-	else { if (!readAll(name_or_data, file)) { g_err = FMOD_ERR_FILE_NOTFOUND; return nullptr; } d = file.data(); n = file.size(); }
+	else { if (!readAll(name_or_data, file)) { snprintf(g_failReason, sizeof g_failReason, "file not found"); g_err = FMOD_ERR_FILE_NOTFOUND; return nullptr; } d = file.data(); n = file.size(); }
 	FSOUND_STREAM *s = new FSOUND_STREAM;
 	if (!decode(d, n, s)) { delete s; g_err = FMOD_ERR_FILE_FORMAT; return nullptr; }
 	s->loopCount = (mode & FSOUND_LOOP_NORMAL) ? -1 : 0; g_err = FMOD_ERR_NONE; return s;

@@ -196,6 +196,19 @@ typedef struct {
 
 // Sample cache list for files loaded
 SAMPLETAG	pSampleList[SOUND_MAX_CACHED];
+
+#ifdef JA2_MACOS
+#include <set>
+#include <string>
+const char *FSOUND_MacGetLastFailure();	// sgp/fmod_sdl.cpp
+// Sounds that cannot be played are otherwise only in the sound log; say so on stderr, once per file.
+static void MacReportSoundFailure(const char *name)
+{
+	static std::set<std::string> reported;
+	if (reported.insert(name ? name : "").second)
+		fprintf(stderr, "JA2 sound: cannot play '%s': %s\n", name ? name : "?", FSOUND_MacGetLastFailure());
+}
+#endif
 // Sound channel list for output channels
 SOUNDTAG	pSoundList[SOUND_MAX_CHANNELS];
 
@@ -1573,6 +1586,9 @@ UINT32 uiSoundID;
 	if(pSoundList[uiChannel].hStream==NULL)
 	{
 		SoundLog((CHAR8 *)String(" ERROR in SoundStartSample(): %s", FMOD_ErrorString(FSOUND_GetError()) ));
+#ifdef JA2_MACOS
+		MacReportSoundFailure(pSampleList[uiSample].pName);
+#endif
 		return(SOUND_ERROR);
 	}
 
@@ -1669,6 +1685,9 @@ UINT32 SoundStartStream(STR pFilename, UINT32 uiChannel, SOUNDPARMS *pParms)
 	if(pSoundList[uiChannel].hStream==NULL)
 	{
 		SoundLog((CHAR8 *)String(" ERROR in SoundStartStream(): %s ('%s')", FMOD_ErrorString(FSOUND_GetError()), pFilename));
+#ifdef JA2_MACOS
+		MacReportSoundFailure(pFilename);
+#endif
 		return(SOUND_ERROR);
 	}
 
@@ -1698,6 +1717,9 @@ UINT32 SoundStartStreamFromBuffer(const void *soundData, UINT32 size, UINT32 cha
 	if (pSoundList[channel].hStream == nullptr)
 	{
 		SoundLog(String(" ERROR in SoundStartStreamFromBuffer(): %s ('%s')", FMOD_ErrorString(FSOUND_GetError()), name));
+#ifdef JA2_MACOS
+		MacReportSoundFailure(name);
+#endif
 		return SOUND_ERROR;
 	}
 
