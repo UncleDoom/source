@@ -281,6 +281,11 @@ void initVtbls() {
 }
 
 extern "C++" void ja2_PresentIfDirty() { present(false); }
+// game (logical) coordinates -> SDL window coordinates; the renderer scales the 1366x768-style frame to the window size
+extern "C++" void ja2_LogicalToWindow(int lx, int ly, int *wx, int *wy) {
+	if (!g_ren) { *wx = lx; *wy = ly; return; }
+	SDL_RenderLogicalToWindow(g_ren, (float)lx, (float)ly, wx, wy);
+}
 
 HRESULT WINAPI DirectDrawCreate(GUID *, LPDIRECTDRAW *out, IUnknown *) {
 	initVtbls(); auto *d = new DDObj; d->v1.lpVtbl = &g_d1Vtbl; d->v2.lpVtbl = &g_d2Vtbl; *out = &d->v1; return DD_OK; }

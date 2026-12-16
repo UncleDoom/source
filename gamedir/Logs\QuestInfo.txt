@@ -10,3 +10,7 @@ Init Quest Engine
 Init Quest Engine
 (10620) Day 1 1:0 start quest 0 sector -1 -1
 (10620) Day 1 1:0 reset gubBoxersRests 0, gubBoxingMatchesWon 0, gfBoxersResting FALSE gubCambriaMedicalObjects 21
+(16290) Day 1 1:0 
+Init Quest Engine
+(16290) Day 1 1:0 start quest 0 sector -1 -1
+(16290) Day 1 1:0 reset gubBoxersRests 0, gubBoxingMatchesWon 0, gfBoxersResting FALSE gubCambriaMedicalObjects 21

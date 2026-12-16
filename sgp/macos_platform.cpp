@@ -250,7 +250,11 @@ int vkFromKey(SDL_Keycode k) {
 	return 0;
 }
 void post(UINT m, WPARAM w, LPARAM l) { MSG msg = {}; msg.hwnd = g_window; msg.message = m; msg.wParam = w; msg.lParam = l; msg.time = GetTickCount(); g_queue.push_back(msg); }
+// Last mouse position in game (logical) coordinates. SDL already scales event coordinates to the renderer's logical size,
+// so this, not the OS cursor (window points), is what GetCursorPos must report for the game's coordinates to agree.
+std::atomic<int> g_mouseX{0}, g_mouseY{0};
 void mouseEvent(UINT m, int x, int y, DWORD data) {
+	g_mouseX = x; g_mouseY = y;
 	// Windows hands mouse hooks SCREEN coordinates (input.cpp converts them with ScreenToClient); SDL gives window ones
 	int wx = 0, wy = 0; if (g_window) SDL_GetWindowPosition(g_window, &wx, &wy);
 	MOUSEHOOKSTRUCTEX mh = {}; mh.pt.x = x + wx; mh.pt.y = y + wy; mh.hwnd = g_window; mh.mouseData = data;
@@ -275,7 +279,7 @@ void pumpSDL() {
 			else if (e.button.button == SDL_BUTTON_MIDDLE) m = d ? WM_MBUTTONDOWN : WM_MBUTTONUP;
 			else if (e.button.button == SDL_BUTTON_X1 || e.button.button == SDL_BUTTON_X2) { mouseEvent(d ? WM_XBUTTONDOWN : WM_XBUTTONUP, e.button.x, e.button.y, (DWORD)(e.button.button == SDL_BUTTON_X1 ? XBUTTON1 : XBUTTON2) << 16); break; }
 			if (m) mouseEvent(m, e.button.x, e.button.y, 0); break; }
-		case SDL_MOUSEWHEEL: { int x = 0, y = 0; SDL_GetMouseState(&x, &y); mouseEvent(WM_MOUSEWHEEL, x, y, (DWORD)((int16_t)(e.wheel.y * WHEEL_DELTA)) << 16); break; }
+		case SDL_MOUSEWHEEL: { int x = g_mouseX, y = g_mouseY; mouseEvent(WM_MOUSEWHEEL, x, y, (DWORD)((int16_t)(e.wheel.y * WHEEL_DELTA)) << 16); break; }
 		case SDL_WINDOWEVENT:
 			if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) { post(WM_SETFOCUS, 0, 0); post(WM_ACTIVATEAPP, 1, 0); }
 			else if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) { post(WM_KILLFOCUS, 0, 0); post(WM_ACTIVATEAPP, 0, 0); }
@@ -316,7 +320,7 @@ BOOL IsWindowVisible(HWND h) { return h && !(SDL_GetWindowFlags((SDL_Window *)h)
 BOOL GetClientRect(HWND h, RECT *r) { int w = 0, hh = 0; if (h) SDL_GetWindowSize((SDL_Window *)h, &w, &hh); r->left = r->top = 0; r->right = w; r->bottom = hh; return TRUE; }
 BOOL ClientToScreen(HWND h, POINT *p) { int x = 0, y = 0; if (h) SDL_GetWindowPosition((SDL_Window *)h, &x, &y); p->x += x; p->y += y; return TRUE; }
 BOOL ScreenToClient(HWND h, POINT *p) { int x = 0, y = 0; if (h) SDL_GetWindowPosition((SDL_Window *)h, &x, &y); p->x -= x; p->y -= y; return TRUE; }
-BOOL GetCursorPos(POINT *p) { int x = 0, y = 0; SDL_GetGlobalMouseState(&x, &y); p->x = x; p->y = y; return TRUE; }
+BOOL GetCursorPos(POINT *p) { int wx = 0, wy = 0; if (g_window) SDL_GetWindowPosition(g_window, &wx, &wy); p->x = wx + g_mouseX; p->y = wy + g_mouseY; return TRUE; }
 BOOL AdjustWindowRectEx(RECT *, DWORD, BOOL, DWORD) { return TRUE; }
 BOOL OffsetRect(RECT *r, int dx, int dy) { r->left += dx; r->right += dx; r->top += dy; r->bottom += dy; return TRUE; }
 BOOL SetWindowPos(HWND h, HWND, int x, int y, int, int, UINT) { onMain([=]() { if (h) SDL_SetWindowPosition((SDL_Window *)h, x, y); return TRUE; }); return TRUE; }
@@ -324,7 +328,12 @@ HCURSOR SetCursor(HCURSOR c) { return c; }   // the game draws its own software 
 int ShowCursor(BOOL show) { onMain([=]() { SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE); return show; }); return show; }
 BOOL ClipCursor(const RECT *r) { const bool grab = r != nullptr; onMain([=]() { if (g_window) SDL_SetWindowGrab(g_window, grab ? SDL_TRUE : SDL_FALSE); }); return TRUE; }
 BOOL GetClipCursor(RECT *r) { return GetClientRect(g_window, r); }
-BOOL SetCursorPos(int x, int y) { onMain([=]() { if (g_window) { int wx = 0, wy = 0; SDL_GetWindowPosition(g_window, &wx, &wy); SDL_WarpMouseInWindow(g_window, x - wx, y - wy); } return TRUE; }); return TRUE; }
+extern "C++" void ja2_LogicalToWindow(int lx, int ly, int *wx, int *wy);
+BOOL SetCursorPos(int x, int y) {
+	int wx = 0, wy = 0; if (g_window) SDL_GetWindowPosition(g_window, &wx, &wy);
+	const int lx = x - wx, ly = y - wy; g_mouseX = lx; g_mouseY = ly;
+	onMain([=]() { if (g_window) { int px = 0, py = 0; ja2_LogicalToWindow(lx, ly, &px, &py); SDL_WarpMouseInWindow(g_window, px, py); } });
+	return TRUE; }
 LRESULT DefWindowProc(HWND, UINT, WPARAM, LPARAM) { return 0; }
 void PostQuitMessage(int code) { g_quitPosted = true; g_quitCode = code; }
 UINT RegisterWindowMessage(const char *name) { g_regMsgs.push_back(name); return 0xC000 + (UINT)g_regMsgs.size(); }
