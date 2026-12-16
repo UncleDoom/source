@@ -65,17 +65,59 @@ bool readAll(const char *name, std::vector<unsigned char> &out) {
 uint32_t rd32(const unsigned char *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24); }
 uint16_t rd16(const unsigned char *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 
+// Microsoft IMA ADPCM (WAVE format 0x11), as used by the original game's speech and many sounds.
+// Each block: per channel a 4-byte header (int16 first sample, uint8 step index, pad), then 4-byte
+// groups of 8 nibbles per channel in turn (low nibble first).
+bool decodeImaAdpcm(const unsigned char *data, size_t dlen, int ch, size_t blockAlign, std::vector<int16_t> &out) {
+	static const int steps[89] = { 7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,
+		130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,
+		1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,
+		13899,15289,16818,18500,20350,22385,24623,27086,29794,32767 };
+	static const int idxAdj[8] = { -1,-1,-1,-1,2,4,6,8 };
+	if (blockAlign <= (size_t)(4 * ch)) return false;
+	for (size_t b = 0; b + 4 * ch <= dlen; b += blockAlign) {
+		size_t blen = dlen - b < blockAlign ? dlen - b : blockAlign;
+		const unsigned char *blk = data + b;
+		int pred[2], idx[2];
+		for (int c = 0; c < ch; ++c) {
+			pred[c] = (int16_t)rd16(blk + 4 * c); idx[c] = blk[4 * c + 2]; if (idx[c] > 88) idx[c] = 88;
+			out.push_back((int16_t)pred[c]);
+		}
+		size_t groups = (blen - 4 * ch) / (4 * ch);   // each group: 8 samples per channel
+		size_t base = out.size();
+		out.resize(base + groups * 8 * ch);
+		const unsigned char *p = blk + 4 * ch;
+		for (size_t g = 0; g < groups; ++g)
+			for (int c = 0; c < ch; ++c)
+				for (int k = 0; k < 8; ++k) {
+					int nib = (p[k >> 1] >> ((k & 1) * 4)) & 15;
+					int step = steps[idx[c]], diff = step >> 3;
+					if (nib & 1) diff += step >> 2;
+					if (nib & 2) diff += step >> 1;
+					if (nib & 4) diff += step;
+					pred[c] += (nib & 8) ? -diff : diff;
+					pred[c] = pred[c] > 32767 ? 32767 : pred[c] < -32768 ? -32768 : pred[c];
+					idx[c] += idxAdj[nib & 7]; idx[c] = idx[c] < 0 ? 0 : idx[c] > 88 ? 88 : idx[c];
+					out[base + (g * 8 + k) * ch + c] = (int16_t)pred[c];
+					if (k == 7) p += 4;
+				}
+	}
+	return !out.empty();
+}
+
 bool decode(const unsigned char *d, size_t n, FSOUND_STREAM *s) {
 	if (n > 12 && !memcmp(d, "RIFF", 4) && !memcmp(d + 8, "WAVE", 4)) {
-		size_t p = 12; int fmt = 0, ch = 0, bits = 0, rate = 0; const unsigned char *data = nullptr; size_t dlen = 0;
+		size_t p = 12; int fmt = 0, ch = 0, bits = 0, rate = 0, blockAlign = 0; const unsigned char *data = nullptr; size_t dlen = 0;
 		while (p + 8 <= n) {
 			uint32_t len = rd32(d + p + 4); const unsigned char *body = d + p + 8; if (p + 8 + len > n) len = (uint32_t)(n - p - 8);
-			if (!memcmp(d + p, "fmt ", 4) && len >= 16) { fmt = rd16(body); ch = rd16(body + 2); rate = (int)rd32(body + 4); bits = rd16(body + 14); }
+			if (!memcmp(d + p, "fmt ", 4) && len >= 16) { fmt = rd16(body); ch = rd16(body + 2); rate = (int)rd32(body + 4); blockAlign = rd16(body + 12); bits = rd16(body + 14); }
 			else if (!memcmp(d + p, "data", 4)) { data = body; dlen = len; break; }
 			p += 8 + len + (len & 1);
 		}
-		if (!data || ch < 1 || ch > 2 || (fmt != 1 && fmt != 3)) return false;   // TODO: ADPCM
+		if (!data || ch < 1 || ch > 2) return false;
 		s->channels = ch; s->rate = rate;
+		if (fmt == 0x11) return decodeImaAdpcm(data, dlen, ch, (size_t)blockAlign, s->pcm);
+		if (fmt != 1 && fmt != 3) return false;   // other compressed formats (e.g. MS ADPCM 0x02) unsupported
 		if (fmt == 1 && bits == 16) { s->pcm.resize(dlen / 2); memcpy(s->pcm.data(), data, s->pcm.size() * 2); }
 		else if (fmt == 1 && bits == 8) { s->pcm.resize(dlen); for (size_t i = 0; i < dlen; ++i) s->pcm[i] = (int16_t)((data[i] - 128) << 8); }
 		else if (fmt == 3 && bits == 32) { s->pcm.resize(dlen / 4); for (size_t i = 0; i < s->pcm.size(); ++i) { float f; memcpy(&f, data + i * 4, 4); f = f > 1 ? 1 : f < -1 ? -1 : f; s->pcm[i] = (int16_t)(f * 32767); } }
