@@ -57,6 +57,13 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
   add_compile_options(-fno-delete-null-pointer-checks)
 endif()
 
+# The C++ ports of the x86 inline-asm blitters are used everywhere but 32-bit MSVC/clang-cl (see sgp/types.h);
+# this forces them there too, e.g. to compare their output with the asm.
+option(JA2_PORTABLE_BLITTERS "Use the C++ blitters instead of the x86 inline assembly" OFF)
+if(JA2_PORTABLE_BLITTERS)
+  add_compile_definitions(JA2_NO_INLINE_ASM)
+endif()
+
 # whether we are using MSBuild as a generator
 set(usingMsBuild $<STREQUAL:${CMAKE_VS_PLATFORM_NAME},Win32>)
 

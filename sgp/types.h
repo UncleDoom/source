@@ -1,6 +1,13 @@
 #ifndef __TYPES_
 #define __TYPES_
 
+// JA2_INLINE_ASM selects the original hand-written x86 inline assembly (blitters, renderworld, shading, LOS,
+// Interactive Tiles). MSVC-style __asm blocks only compile for 32-bit x86 with MSVC / clang-cl; every other
+// target uses the C++ ports next to them. CMake option JA2_PORTABLE_BLITTERS=ON forces the C++ path on x86 too.
+#if defined(_MSC_VER) && defined(_M_IX86) && !defined(JA2_NO_INLINE_ASM)
+#define JA2_INLINE_ASM 1
+#endif
+
 #ifndef _SIRTECH_TYPES_
 #define _SIRTECH_TYPES_
 
