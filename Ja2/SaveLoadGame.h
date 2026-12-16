@@ -94,4 +94,19 @@ INT32 ReadFieldByField( HWFILE hFile, PTR pDest, UINT32 uiFieldSize, UINT32 uiEl
 /*This function is designed to allow reading from a memory buffer one field at a time, using the same padding logic as ReadFieldByField but with a CHAR8* buffer instead of HWFILE handle. */
 UINT32 ReadFieldByFieldFromBuffer(CHAR8** ppBuffer, PTR pDest, UINT32 uiFieldSize, UINT32 uiElementSize, UINT32  uiCurByteCount );
 
+#ifdef JA2_MACOS
+// LP64: the save writes structs as raw memory, so a save made by this build holds the native 64-bit layout, while the
+// uiElementSize hints at the call sites describe the Win32 layout. They differ only for types aligned to 8 here and to
+// at most 4 on Win32: pointers, and structs holding pointers. For those, pad to the real alignment. Every other hint
+// (including deliberate over-alignment) is used unchanged. Only typed destinations get here; PTR arguments use the
+// function above. Saves made by the 32-bit Windows build cannot be loaded by a 64-bit build either way.
+template <class T>
+inline UINT32 ReadFieldByFieldFromBuffer(CHAR8** ppBuffer, T* pDest, UINT32 uiFieldSize, UINT32 uiElementSize, UINT32 uiCurByteCount)
+{
+	if ( alignof(T) > 4 && alignof(T) > uiElementSize )
+		uiElementSize = (UINT32)alignof(T);
+	return ReadFieldByFieldFromBuffer(ppBuffer, (PTR)pDest, uiFieldSize, uiElementSize, uiCurByteCount);
+}
+#endif
+
 #endif
