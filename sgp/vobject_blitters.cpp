@@ -13112,6 +13112,101 @@ BOOLEAN Blt8BPPDataTo16BPPBuffer( UINT16 *pBuffer, UINT32 uiDestPitchBYTES, HVSU
 	p16BPPPalette = hSrcVSurface->p16BPPPalette;
 	LineSkip=(uiDestPitchBYTES-(usWidth*2));
 
+#ifdef JA2_INLINE_ASM
+	__asm {
+
+		mov		esi, SrcPtr					// pointer to current line start address in source
+		mov		edi, DestPtr				// pointer to current line start address in destination
+		mov		ecx, usHeight				// line counter (goes top to bottom)
+		mov		rows, ecx
+		mov		edx, p16BPPPalette
+
+		sub		eax, eax
+		sub		ecx, ecx
+
+		mov		ebx, usWidth				// column counter (goes right to left)
+		dec		ebx
+
+ReadMask:
+		test	usWidth, 1
+		jz		BlitWord
+
+		xor		eax, eax						// clear out the top 24 bits
+		mov		al, [esi+ebx]
+
+		shl		eax, 1							// make it into a word index
+		mov		ax, [edx+eax]				// get 16-bit version of 8-bit pixel
+		mov		[edi+ebx*2], ax			// store it in destination buffer
+
+		dec		ebx
+		js		DoneRow
+
+BlitWord:
+
+		test	usWidth, 2
+		jz		SetupDwords
+
+
+		mov		ax, [esi+ebx-1]
+		mov		cl, ah
+		sub		ah, ah
+		and		ecx, 0ffH
+		shl		eax, 1
+		shl		ecx, 1
+		mov		ax, [edx+eax]
+		mov		cx, [edx+ecx]
+		shl		ecx, 16
+		mov		cx, ax
+		mov		[edi+ebx*2-2], ecx
+
+		sub		ebx, 2
+		js		DoneRow
+
+SetupDwords:
+
+
+BlitDwords:
+
+		mov		ax, [esi+ebx-1]
+		mov		cl, ah
+		sub		ah, ah
+		and		ecx, 0ffH
+		shl		eax, 1
+		shl		ecx, 1
+		mov		ax, [edx+eax]
+		mov		cx, [edx+ecx]
+		shl		ecx, 16
+		mov		cx, ax
+		mov		[edi+ebx*2-2], ecx
+
+		mov		ax, [esi+ebx-3]
+		mov		cl, ah
+		sub		ah, ah
+		and		ecx, 0ffH
+		shl		eax, 1
+		shl		ecx, 1
+		mov		ax, [edx+eax]
+		mov		cx, [edx+ecx]
+		shl		ecx, 16
+		mov		cx, ax
+		mov		[edi+ebx*2-6], ecx
+
+		sub		ebx, 4							// decrement column counter
+		jns		BlitDwords					// loop until one line is done
+
+DoneRow:
+		dec		rows									// check line counter
+		jz		DoneBlit						// done blitting, exit
+
+		add		esi, usWidth			// move line pointers down one line
+		add		edi, uiDestPitchBYTES
+		mov		ebx, usWidth			// column counter (goes right to left)
+		dec		ebx
+		jmp		ReadMask
+
+DoneBlit:											// finished blit
+	}
+#else
 	{
 		const UINT8 *pSrcRow = SrcPtr;
 		UINT8 *pDstRow = DestPtr;
@@ -13128,6 +13223,7 @@ BOOLEAN Blt8BPPDataTo16BPPBuffer( UINT16 *pBuffer, UINT32 uiDestPitchBYTES, HVSU
 			pDstRow += uiDestPitchBYTES;
 		}
 	}
+#endif
 
 	return( TRUE );
 
@@ -13173,6 +13269,48 @@ BOOLEAN Blt8BPPDataTo16BPPBufferHalf( UINT16 *pBuffer, UINT32 uiDestPitchBYTES, 
 	LineSkip=(uiDestPitchBYTES-(usWidth&0xfffffffe));
 	uiSrcSkip=(uiSrcPitch*2)-(usWidth&0xfffffffe);
 
+#ifdef JA2_INLINE_ASM
+	__asm {
+
+		mov		esi, SrcPtr					// pointer to current line start address in source
+		mov		edi, DestPtr				// pointer to current line start address in destination
+		mov		ebx, usHeight				// line counter (goes top to bottom)
+		shr		ebx, 1							// half the rows
+		mov		edx, p16BPPPalette
+
+		xor		eax, eax
+
+BlitSetup:
+		mov		ecx, usWidth
+		shr		ecx, 1							// divide the width by 2
+
+ReadMask:
+		mov		al, [esi]
+		xor		ah, ah
+		inc		esi									// skip one source byte
+		inc		esi
+
+		shl		eax, 1							// make it into a word index
+		mov		ax, [edx+eax]				// get 16-bit version of 8-bit pixel
+		mov		[edi], ax						// store it in destination buffer
+		inc		edi									// next pixel
+		inc		edi
+
+		dec		ecx
+		jnz		ReadMask
+
+
+//DoneRow:
+
+		add		esi, uiSrcSkip			// move source pointer down one line
+		add		edi, LineSkip
+
+		dec		ebx									// check line counter
+		jnz		BlitSetup						// done blitting, exit
+
+//DoneBlit:											// finished blit
+	}
+#else
 	{
 		const UINT8 *pSrc = SrcPtr;
 		UINT8 *pDst = DestPtr;
@@ -13193,6 +13331,7 @@ BOOLEAN Blt8BPPDataTo16BPPBufferHalf( UINT16 *pBuffer, UINT32 uiDestPitchBYTES, 
 			uiRows--;
 		}
 	}
+#endif
 
 	return( TRUE );
 
@@ -13248,6 +13387,48 @@ BOOLEAN Blt8BPPDataTo16BPPBufferHalfRect( UINT16 *pBuffer, UINT32 uiDestPitchBYT
 	LineSkip			= (uiDestPitchBYTES-(usWidth&0xfffffffe));
 	uiSrcSkip			= (uiSrcPitch*2)-(usWidth&0xfffffffe);
 
+#ifdef JA2_INLINE_ASM
+	__asm {
+
+		mov		esi, SrcPtr					// pointer to current line start address in source
+		mov		edi, DestPtr				// pointer to current line start address in destination
+		mov		ebx, usHeight				// line counter (goes top to bottom)
+		shr		ebx, 1							// half the rows
+		mov		edx, p16BPPPalette
+
+		xor		eax, eax
+
+BlitSetup:
+		mov		ecx, usWidth
+		shr		ecx, 1							// divide the width by 2
+
+ReadMask:
+		mov		al, [esi]
+		xor		ah, ah
+		inc		esi									// skip one source byte
+		inc		esi
+
+		shl		eax, 1							// make it into a word index
+		mov		ax, [edx+eax]				// get 16-bit version of 8-bit pixel
+		mov		[edi], ax						// store it in destination buffer
+		inc		edi									// next pixel
+		inc		edi
+
+		dec		ecx
+		jnz		ReadMask
+
+
+//DoneRow:
+
+		add		esi, uiSrcSkip			// move source pointer down one line
+		add		edi, LineSkip
+
+		dec		ebx									// check line counter
+		jnz		BlitSetup						// done blitting, exit
+
+//DoneBlit:											// finished blit
+	}
+#else
 	{
 		UINT8 *pSrc = SrcPtr;
 		UINT8 *pDst = DestPtr;
@@ -13266,6 +13447,7 @@ BOOLEAN Blt8BPPDataTo16BPPBufferHalfRect( UINT16 *pBuffer, UINT32 uiDestPitchBYT
 			pDst += LineSkip;
 		} while (--uiRows != 0);
 	}
+#endif
 
 	return( TRUE );
 
@@ -13323,6 +13505,105 @@ BOOLEAN Blt8BPPDataTo16BPPBufferMask(UINT16 *pBuffer, UINT32 uiDestPitchBYTES, H
 	p16BPPPalette = hSrcVObject->pShadeCurrent;
 	LineSkip=(uiDestPitchBYTES-(usWidth*2));
 
+#ifdef JA2_INLINE_ASM
+	__asm {
+
+		mov		esi, SrcPtr
+		mov		edi, DestPtr
+		mov		edx, p16BPPPalette
+		xor		eax, eax
+		xor		ebx, ebx
+		xor		ecx, ecx
+
+BlitDispatch:
+
+		mov		cl, [esi]
+		inc		esi
+		or		cl, cl
+		js		BlitTransparent
+		jz		BlitDoneLine
+
+//BlitNonTransLoop:
+
+		clc
+		rcr		cl, 1
+		jnc		BlitNTL2
+
+		mov		bl, [esi]
+		mov		ax, [edx+ebx*2]
+		mov		[edi], ax
+
+		inc		esi
+		add		edi, 2
+
+BlitNTL2:
+		clc
+		rcr		cl, 1
+		jnc		BlitNTL3
+
+		mov		bl, [esi]
+		mov		ax, [edx+ebx*2]
+		mov		[edi], ax
+
+		mov		bl, [esi+1]
+		mov		ax, [edx+ebx*2]
+		mov		[edi+2], ax
+
+		add		esi, 2
+		add		edi, 4
+
+BlitNTL3:
+
+		or		cl, cl
+		jz		BlitDispatch
+
+		xor		ebx, ebx
+
+BlitNTL4:
+
+		mov		bl, [esi]
+		mov		ax, [edx+ebx*2]
+		mov		[edi], ax
+
+		mov		bl, [esi+1]
+		mov		ax, [edx+ebx*2]
+		mov		[edi+2], ax
+
+		mov		bl, [esi+2]
+		mov		ax, [edx+ebx*2]
+		mov		[edi+4], ax
+
+		mov		bl, [esi+3]
+		mov		ax, [edx+ebx*2]
+		mov		[edi+6], ax
+
+		add		esi, 4
+		add		edi, 8
+		dec		cl
+		jnz		BlitNTL4
+
+		jmp		BlitDispatch
+
+BlitTransparent:
+
+		and		ecx, 07fH
+//		shl		ecx, 1
+		add	ecx, ecx
+		add		edi, ecx
+		jmp		BlitDispatch
+
+
+BlitDoneLine:
+
+		dec		usHeight
+		jz		BlitDone
+		add		edi, LineSkip
+		jmp		BlitDispatch
+
+
+BlitDone:
+	}
+#else
 	{
 		const UINT8 *pSrc = SrcPtr;
 		UINT8 *pDst = DestPtr;
@@ -13349,6 +13630,7 @@ BOOLEAN Blt8BPPDataTo16BPPBufferMask(UINT16 *pBuffer, UINT32 uiDestPitchBYTES, H
 			}
 		}
 	}
+#endif
 
 	return(TRUE);
 
@@ -13415,6 +13697,40 @@ BOOLEAN Blt16BPPBufferPixelateRectWithColor(UINT16 *pBuffer, UINT32 uiDestPitchB
 	CHECKF(width >=1);
 	CHECKF(height >=1);
 
+#ifdef JA2_INLINE_ASM
+	__asm {
+		mov		esi, Pattern				// Pointer to pixel pattern
+		mov		edi, DestPtr				// Pointer to top left of rect area
+		mov		ax, usColor				// color of pixel
+		xor		ebx, ebx						// pattern column index
+		xor		edx, edx						// pattern row index
+
+
+BlitNewLine:
+		mov		ecx, width
+
+BlitLine:
+		cmp	byte ptr [esi+ebx], 0		// Pattern is UINT8[8][8]
+		je	BlitLine2
+
+		mov		[edi], ax
+
+BlitLine2:
+		add		edi, 2
+		inc		ebx
+		and		ebx, 07H
+		or		ebx, edx
+		dec		ecx
+		jnz		BlitLine
+
+		add		edi, LineSkip
+		xor		ebx, ebx
+		add		edx, 08H
+		and		edx, 38H
+		dec		height
+		jnz		BlitNewLine
+	}
+#else
 	{
 		const UINT8 *pPattern = (const UINT8 *)Pattern;
 		UINT8 *pDst = (UINT8 *)DestPtr;
@@ -13437,6 +13753,7 @@ BOOLEAN Blt16BPPBufferPixelateRectWithColor(UINT16 *pBuffer, UINT32 uiDestPitchB
 			iRows--;
 		} while (iRows != 0);
 	}
+#endif
 
 	return(TRUE);
 }
