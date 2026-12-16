@@ -130,6 +130,19 @@ UINT32	MainMenuScreenHandle( )
 		return MAINMENU_SCREEN;
 	}
 
+#ifdef JA2_MACOS
+	// Test switch: JA2_TEST_LOAD=<n> loads SaveGame<n>.sav as soon as the main menu is up, prints the result to stderr and
+	// quits, so save/load can be checked without the UI.
+	if ( const char *testLoad = getenv("JA2_TEST_LOAD") )
+	{
+		const int slot = atoi(testLoad);
+		fprintf(stderr, "JA2 test load: SaveGame%02d.sav ...\n", slot);
+		const BOOLEAN ok = LoadSavedGame(slot + SAVE__END_TURN_NUM_2);
+		fprintf(stderr, "JA2 test load: SaveGame%02d.sav %s\n", slot, ok ? "loaded OK" : "FAILED");
+		fflush(stderr);
+		_exit(ok ? 0 : 1);
+	}
+#endif
 	SetCurrentCursorFromDatabase( CURSOR_NORMAL );
 
 	if( gfMainMenuScreenEntry )
