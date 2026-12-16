@@ -493,22 +493,48 @@ SCHEDULENODE& SCHEDULENODE::operator=(const _OLD_SCHEDULENODE_PRE_ITS& src)
 	return(*this);
 }
 
+#ifdef JA2_MACOS
+// Map files were written by the 32-bit Windows editor and schedule nodes are read from them as raw structs, which start
+// with the 4-byte 'next' pointer there but an 8-byte one here; the remaining fields are at most 4-aligned. Read the
+// Windows layout: skip the pointer, copy the fields to their native offsets, and advance by the Windows record size.
+static void LoadWin32ScheduleNode(void *pDst, INT8 **hBuffer, size_t uiNativeDataEnd)
+{
+	const size_t uiFields = uiNativeDataEnd - sizeof(void*);
+	memset(pDst, 0, sizeof(void*));
+	memcpy((char*)pDst + sizeof(void*), *hBuffer + 4, uiFields);
+	*hBuffer += (4 + uiFields + 3) & ~(size_t)3;
+}
+#define LOAD_WIN32_SCHEDULENODE(T, pDst, hBuffer) LoadWin32ScheduleNode((pDst), (hBuffer), offsetof(T, usFlags) + sizeof(UINT16))
+#endif
+
 BOOLEAN SCHEDULENODE::Load(INT8** hBuffer, FLOAT dMajorMapVersion)
 {
 	if (dMajorMapVersion < 7.0)
 	{
 		_OLD_SCHEDULENODE OldScheduleNode;
+#ifdef JA2_MACOS
+		LOAD_WIN32_SCHEDULENODE(_OLD_SCHEDULENODE, &OldScheduleNode, hBuffer);
+#else
 		LOADDATA(&OldScheduleNode, *hBuffer, sizeof(_OLD_SCHEDULENODE));
+#endif
 		*this = OldScheduleNode;
 	}
 	else if (dMajorMapVersion < 8.0)
 	{
 		_OLD_SCHEDULENODE_PRE_ITS OldScheduleNode;
+#ifdef JA2_MACOS
+		LOAD_WIN32_SCHEDULENODE(_OLD_SCHEDULENODE_PRE_ITS, &OldScheduleNode, hBuffer);
+#else
 		LOADDATA(&OldScheduleNode, *hBuffer, sizeof(_OLD_SCHEDULENODE_PRE_ITS));
+#endif
 		*this = OldScheduleNode;
 	}
 	else
+#ifdef JA2_MACOS
+		LOAD_WIN32_SCHEDULENODE(SCHEDULENODE, this, hBuffer);
+#else
 		LOADDATA(this, *hBuffer, sizeof(SCHEDULENODE));
+#endif
 	return(TRUE);
 }
 
