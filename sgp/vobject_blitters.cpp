@@ -6283,6 +6283,123 @@ BOOLEAN Blt8BPPDataTo16BPPBufferTransShadowZNBObscuredTest(UINT16 *pBuffer, UINT
 	uiLineFlag = (iTempY & 1);
 
 
+#ifdef JA2_INLINE_ASM
+	__asm {
+
+		mov		esi, SrcPtr
+		mov		edi, DestPtr
+		mov		edx, p16BPPPalette
+		xor		eax, eax
+		mov		ebx, ZPtr
+		xor		ecx, ecx
+
+		BlitDispatch :
+
+		mov		cl, [esi]
+			inc		esi
+			or cl, cl
+			js		BlitTransparent
+			jz		BlitDoneLine
+
+			//BlitNonTransLoop:
+
+			BlitNTL4 :
+
+
+		mov		ax, [ebx]
+			cmp		ax, usZValue
+			ja		BlitNTL8
+
+			xor		eax, eax
+			mov		al, [esi]
+			cmp		al, 254
+			jne		BlitNTL6
+
+			mov		ax, [ebx]
+			cmp		ax, usZValue
+			jae		BlitNTL5
+
+			mov		al, fIgnoreShadows
+			cmp		al, 0
+			jne		BlitNTL5
+			mov		ax, [edi]
+			mov		ax, ShadeTable[eax * 2]
+			mov[edi], ax
+			jmp		BlitNTL5
+
+
+			BlitNTL8 :
+
+		xor		eax, eax
+			mov		al, [esi]
+			cmp		al, 254
+			je		BlitNTL5
+
+			test	uiLineFlag, 1
+			jz		BlitNTL9
+
+			test	edi, 2
+			jz		BlitNTL5
+
+			jmp		BlitNTL6
+
+			BlitNTL9 :
+		test	edi, 2
+			jnz		BlitNTL5
+
+			BlitNTL6 :
+
+		xor		eax, eax
+			mov		al, [esi]
+			mov		ax, [edx + eax * 2]
+
+			push	edx
+			push	ecx
+			push	ebx
+			push	0x0000007f
+			push[edi]
+			push	eax
+			call    blendWithAlpha
+			add     esp, 12
+			pop		ebx
+			pop		ecx
+			pop		edx
+
+			mov[edi], ax
+
+			BlitNTL5 :
+		inc		esi
+			add		edi, 2
+			add		ebx, 2
+			dec		cl
+			jnz		BlitNTL4
+
+			jmp		BlitDispatch
+
+
+			BlitTransparent :
+
+		and		ecx, 07fH
+			//		shl		ecx, 1
+			add	ecx, ecx
+			add		edi, ecx
+			add		ebx, ecx
+			jmp		BlitDispatch
+
+
+			BlitDoneLine :
+
+		dec		usHeight
+			jz		BlitDone
+			add		edi, LineSkip
+			add		ebx, LineSkip
+			xor		uiLineFlag, 1
+			jmp		BlitDispatch
+
+
+			BlitDone :
+	}
+#else
 	{
 		const UINT8 *pSrc = SrcPtr;
 		UINT8 *pDst = DestPtr;
@@ -6341,6 +6458,7 @@ BOOLEAN Blt8BPPDataTo16BPPBufferTransShadowZNBObscuredTest(UINT16 *pBuffer, UINT
 			} while (--cnt);
 		}
 	}
+#endif
 
 	return(TRUE);
 
@@ -6393,6 +6511,138 @@ BOOLEAN Blt8BPPDataTo16BPPBufferTransShadowZNBObscuredAlpha(UINT16 *pBuffer, UIN
 	LineSkip = (uiDestPitchBYTES - (usWidth * 2));
 	uiLineFlag = (iTempY & 1);
 
+#ifdef JA2_INLINE_ASM
+	__asm {
+
+		mov		esi, SrcPtr
+		mov		edi, DestPtr
+		mov		edx, p16BPPPalette
+		xor		eax, eax
+		mov		ebx, ZPtr
+		xor		ecx, ecx
+
+		BlitDispatch :
+
+		mov		cl, [esi]
+			inc		esi
+			push	esi
+			mov		esi, AlphaPtr
+			inc		esi
+			mov		AlphaPtr, esi
+			pop		esi
+			or cl, cl
+			js		BlitTransparent
+			jz		BlitDoneLine
+
+			//BlitNonTransLoop:
+
+			BlitNTL4 :
+
+
+		mov		ax, [ebx]
+			cmp		ax, usZValue
+			ja		BlitNTL8
+
+			xor		eax, eax
+			mov		al, [esi]
+			cmp		al, 254
+			jne		BlitNTL6
+
+			mov		ax, [ebx]
+			cmp		ax, usZValue
+			jae		BlitNTL5
+
+			mov		al, fIgnoreShadows
+			cmp		al, 0
+			jne		BlitNTL5
+			mov		ax, [edi]
+			mov		ax, ShadeTable[eax * 2]
+			mov[edi], ax
+			jmp		BlitNTL5
+
+
+			BlitNTL8 :
+
+		xor		eax, eax
+			mov		al, [esi]
+			cmp		al, 254
+			je		BlitNTL5
+
+			test	uiLineFlag, 1
+			jz		BlitNTL9
+
+			test	edi, 2
+			jz		BlitNTL5
+
+			jmp		BlitNTL6
+
+			BlitNTL9 :
+		test	edi, 2
+			jnz		BlitNTL5
+
+			BlitNTL6 :
+
+		xor		eax, eax
+			mov		al, [esi]
+			mov		ax, [edx + eax * 2]
+
+			push	edx
+			push	ecx
+			push	ebx
+			push	esi
+			mov		esi, AlphaPtr
+			xor		ebx, ebx
+			mov		bl, [esi]
+			pop		esi
+			push	ebx
+			push[edi]
+			push	eax
+			call    blendWithAlpha
+			add     esp, 12
+			pop		ebx
+			pop		ecx
+			pop		edx
+
+			mov[edi], ax
+
+			BlitNTL5 :
+		inc		esi
+			push	esi
+			mov		esi, AlphaPtr
+			inc		esi
+			mov		AlphaPtr, esi
+			pop		esi
+			add		edi, 2
+			add		ebx, 2
+			dec		cl
+			jnz		BlitNTL4
+
+			jmp		BlitDispatch
+
+
+			BlitTransparent :
+
+		and		ecx, 07fH
+			//		shl		ecx, 1
+			add	ecx, ecx
+			add		edi, ecx
+			add		ebx, ecx
+			jmp		BlitDispatch
+
+
+			BlitDoneLine :
+
+		dec		usHeight
+			jz		BlitDone
+			add		edi, LineSkip
+			add		ebx, LineSkip
+			xor		uiLineFlag, 1
+			jmp		BlitDispatch
+
+
+			BlitDone :
+	}
+#else
 	{
 		UINT8 *pSrc = SrcPtr;
 		UINT8 *pDst = DestPtr;
@@ -6458,6 +6708,7 @@ BOOLEAN Blt8BPPDataTo16BPPBufferTransShadowZNBObscuredAlpha(UINT16 *pBuffer, UIN
 			}
 		}
 	}
+#endif
 
 	return(TRUE);
 
