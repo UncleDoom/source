@@ -4751,6 +4751,78 @@ BOOLEAN Blt8BPPDataTo16BPPBufferTransZNBColor( UINT16 *pBuffer, UINT32 uiDestPit
 	p16BPPPalette = hSrcVObject->pShadeCurrent;
 	LineSkip=(uiDestPitchBYTES-(usWidth*2));
 
+#ifdef JA2_INLINE_ASM
+	__asm {
+
+		mov		esi, SrcPtr
+		mov		edi, DestPtr
+		mov		edx, p16BPPPalette
+		xor		eax, eax
+		mov		ebx, ZPtr
+		xor		ecx, ecx
+
+BlitDispatch:
+
+		mov		cl, [esi]
+		inc		esi
+		or		cl, cl
+		js		BlitTransparent
+		jz		BlitDoneLine
+
+//BlitNonTransLoop:
+
+		xor		eax, eax
+
+BlitNTL4:
+
+		mov		ax, [ebx]
+		cmp		ax, usZValue
+		ja		BlitNTL5
+
+		xor		ah, ah
+		mov		al, [esi]
+		mov		ax, [edx+eax*2]
+		mov		[edi], ax
+		jmp		BlitNTL6
+
+BlitNTL5:
+		mov		ax, usColor
+		mov		[edi], ax
+
+BlitNTL6:
+		inc		esi
+		inc		edi
+		inc		ebx
+		inc		edi
+		inc		ebx
+		dec		cl
+		jnz		BlitNTL4
+
+		jmp		BlitDispatch
+
+
+BlitTransparent:
+
+		and		ecx, 07fH
+//		shl		ecx, 1
+		add	ecx, ecx
+		add		edi, ecx
+		add		ebx, ecx
+		jmp		BlitDispatch
+
+
+BlitDoneLine:
+
+		dec		usHeight
+		jz		BlitDone
+		add		edi, LineSkip
+		add		ebx, LineSkip
+		jmp		BlitDispatch
+
+
+BlitDone:
+	}
+#else
 	{
 		const UINT8 *pSrc = SrcPtr;
 		UINT8 *pDst = DestPtr;
@@ -4791,6 +4863,7 @@ BOOLEAN Blt8BPPDataTo16BPPBufferTransZNBColor( UINT16 *pBuffer, UINT32 uiDestPit
 			}
 		}
 	}
+#endif
 
 	return(TRUE);
 
@@ -4840,6 +4913,75 @@ BOOLEAN Blt8BPPDataTo16BPPBufferTransShadow(UINT16 *pBuffer, UINT32 uiDestPitchB
 	DestPtr = (UINT8 *)pBuffer + (uiDestPitchBYTES*iTempY) + (iTempX*2);
 	LineSkip=(uiDestPitchBYTES-(usWidth*2));
 
+#ifdef JA2_INLINE_ASM
+	__asm {
+
+		mov		esi, SrcPtr
+		mov		edi, DestPtr
+		mov		edx, p16BPPPalette
+		xor		eax, eax
+		xor		ecx, ecx
+
+BlitDispatch:
+
+		mov		cl, [esi]
+		inc		esi
+		or		cl, cl
+		js		BlitTransparent
+		jz		BlitDoneLine
+
+//BlitNonTransLoop:
+
+BlitNTL4:
+
+		xor		eax, eax
+		mov		al, [esi]
+		cmp		al, 254
+		jne		BlitNTL6
+
+		mov		al, fIgnoreShadows
+		cmp		al, 0
+		jne		BlitNTL5
+
+		mov		ax, [edi]
+		mov		ax, ShadeTable[eax*2]
+		mov		[edi], ax
+		jmp		BlitNTL5
+
+
+BlitNTL6:
+		mov		ax, [edx+eax*2]
+		mov		[edi], ax
+
+BlitNTL5:
+		inc		esi
+		add		edi, 2
+		dec		cl
+		jnz		BlitNTL4
+
+		jmp		BlitDispatch
+
+
+BlitTransparent:
+
+		and		ecx, 07fH
+//		shl		ecx, 1
+		add	ecx, ecx
+		add		edi, ecx
+		jmp		BlitDispatch
+
+
+BlitDoneLine:
+
+		dec		usHeight
+		jz		BlitDone
+		add		edi, LineSkip
+		jmp		BlitDispatch
+
+
+BlitDone:
+	}
+#else
 	{
 		const UINT8 *pSrc = SrcPtr;
 		UINT8 *pDst = DestPtr;
@@ -4875,6 +5017,7 @@ BOOLEAN Blt8BPPDataTo16BPPBufferTransShadow(UINT16 *pBuffer, UINT32 uiDestPitchB
 			}
 		}
 	}
+#endif
 
 	return(TRUE);
 
@@ -4926,6 +5069,107 @@ BOOLEAN Blt8BPPDataTo16BPPBufferTransShadowAlpha(UINT16 *pBuffer, UINT32 uiDestP
 	DestPtr = (UINT8 *)pBuffer + (uiDestPitchBYTES*iTempY) + (iTempX * 2);
 	LineSkip = (uiDestPitchBYTES - (usWidth * 2));
 
+#ifdef JA2_INLINE_ASM
+	__asm {
+
+		mov		esi, SrcPtr
+		mov		edi, DestPtr
+		mov		edx, p16BPPPalette
+		xor		eax, eax
+		xor		ecx, ecx
+
+		BlitDispatch :
+
+		mov		cl, [esi]
+			inc		esi
+
+			push	esi
+			mov		esi, AlphaPtr
+			inc		esi
+			mov		AlphaPtr, esi
+			pop		esi
+
+			or cl, cl
+			js		BlitTransparent
+			jz		BlitDoneLine
+
+			//BlitNonTransLoop:
+
+			BlitNTL4 :
+
+		xor		eax, eax
+			mov		al, [esi]
+			cmp		al, 254
+			jne		BlitNTL6
+
+			mov		al, fIgnoreShadows
+			cmp		al, 0
+			jne		BlitNTL5
+
+			mov		ax, [edi]
+			mov		ax, ShadeTable[eax * 2]
+			mov[edi], ax
+			jmp		BlitNTL5
+
+
+			BlitNTL6 :
+		mov		ax, [edx + eax * 2]
+
+			push	edx
+			push	ecx
+			push	ebx
+			push	esi
+			mov		esi, AlphaPtr
+			xor		ebx, ebx
+			mov		bl, [esi]
+			pop		esi
+			push	ebx
+			push[edi]
+			push	eax
+			call    blendWithAlpha
+			add     esp, 12
+			pop		ebx
+			pop		ecx
+			pop		edx
+
+			mov[edi], ax
+
+			BlitNTL5 :
+		inc		esi
+
+			push	esi
+			mov		esi, AlphaPtr
+			inc		esi
+			mov		AlphaPtr, esi
+			pop		esi
+
+			add		edi, 2
+			dec		cl
+			jnz		BlitNTL4
+
+			jmp		BlitDispatch
+
+
+			BlitTransparent :
+
+		and		ecx, 07fH
+			//		shl		ecx, 1
+			add	ecx, ecx
+			add		edi, ecx
+			jmp		BlitDispatch
+
+
+			BlitDoneLine :
+
+		dec		usHeight
+			jz		BlitDone
+			add		edi, LineSkip
+			jmp		BlitDispatch
+
+
+			BlitDone :
+	}
+#else
 	{
 		UINT8 *pSrc = SrcPtr;
 		UINT8 *pDst = DestPtr;
@@ -4969,6 +5213,7 @@ BOOLEAN Blt8BPPDataTo16BPPBufferTransShadowAlpha(UINT16 *pBuffer, UINT32 uiDestP
 		}
 		AlphaPtr = pAlpha;
 	}
+#endif
 
 	return(TRUE);
 
@@ -5021,6 +5266,114 @@ BOOLEAN Blt8BPPDataTo16BPPBufferTransShadowZAlpha(UINT16 *pBuffer, UINT32 uiDest
 	ZPtr = (UINT8 *)pZBuffer + (uiDestPitchBYTES*iTempY) + (iTempX * 2);
 	LineSkip = (uiDestPitchBYTES - (usWidth * 2));
 
+#ifdef JA2_INLINE_ASM
+	__asm {
+
+		mov		esi, SrcPtr
+		mov		edi, DestPtr
+		mov		edx, p16BPPPalette
+		xor		eax, eax
+		mov		ebx, ZPtr
+		xor		ecx, ecx
+
+		BlitDispatch :
+
+		mov		cl, [esi]
+			inc		esi
+			push	esi
+			mov		esi, AlphaPtr
+			inc		esi
+			mov		AlphaPtr, esi
+			pop		esi
+			or cl, cl
+			js		BlitTransparent
+			jz		BlitDoneLine
+
+			//BlitNonTransLoop:
+
+			BlitNTL4 :
+
+		mov		ax, [ebx]
+			cmp		ax, usZValue
+			jae		BlitNTL5
+
+			mov		ax, usZValue
+			mov[ebx], ax
+
+			xor		eax, eax
+			mov		al, [esi]
+			cmp		al, 254
+			jne		BlitNTL6
+
+			mov		al, fIgnoreShadows
+			cmp		al, 0
+			jne		BlitNTL5
+
+			mov		ax, [edi]
+			mov		ax, ShadeTable[eax * 2]
+			mov[edi], ax
+			jmp		BlitNTL5
+
+
+			BlitNTL6 :
+		mov		ax, [edx + eax * 2]
+
+			push	edx
+			push	ecx
+			push	ebx
+			push	esi
+			mov		esi, AlphaPtr
+			xor		ebx, ebx
+			mov		bl, [esi]
+			pop		esi
+			push	ebx
+			push[edi]
+			push	eax
+			call    blendWithAlpha
+			add     esp, 12
+			pop		ebx
+			pop		ecx
+			pop		edx
+
+			mov[edi], ax
+
+			BlitNTL5 :
+		inc		esi
+			push	esi
+			mov		esi, AlphaPtr
+			inc		esi
+			mov		AlphaPtr, esi
+			pop		esi
+			add		edi, 2
+			add		ebx, 2
+			dec		cl
+			jnz		BlitNTL4
+
+			jmp		BlitDispatch
+
+
+			BlitTransparent :
+
+		and		ecx, 07fH
+			//		shl		ecx, 1
+			add	ecx, ecx
+			add		edi, ecx
+			add		ebx, ecx
+			jmp		BlitDispatch
+
+
+			BlitDoneLine :
+
+		dec		usHeight
+			jz		BlitDone
+			add		edi, LineSkip
+			add		ebx, LineSkip
+			jmp		BlitDispatch
+
+
+			BlitDone :
+	}
+#else
 	{
 		const UINT8 *pSrc = SrcPtr;
 		UINT8 *pDst = DestPtr;
@@ -5075,6 +5428,7 @@ BOOLEAN Blt8BPPDataTo16BPPBufferTransShadowZAlpha(UINT16 *pBuffer, UINT32 uiDest
 		DestPtr = pDst;
 		ZPtr = pZ;
 	}
+#endif
 
 	return(TRUE);
 
