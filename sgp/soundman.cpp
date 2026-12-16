@@ -1789,14 +1789,14 @@ static void * F_CALLBACKAPI SoundFileOpen(const STR8 pName)
 
 static void F_CALLBACKAPI SoundFileClose(void *uiHandle)
 {
-	FileClose((UINT32)uiHandle);
+	FileClose((HWFILE)uiHandle);
 }
 
 static INT F_CALLBACKAPI SoundFileRead(void *pBuffer, INT iSize, void *uiHandle)
 {
 	UINT32 uiActuallyRead;
 
-	FileRead((UINT32)uiHandle, pBuffer, iSize, &uiActuallyRead);
+	FileRead((HWFILE)uiHandle, pBuffer, iSize, &uiActuallyRead);
 	return(uiActuallyRead);
 }
 
@@ -1816,12 +1816,12 @@ static INT F_CALLBACKAPI SoundFileSeek(void *uiHandle, INT iPos, signed char cMo
 		uiHow = FILE_SEEK_FROM_START;
 	}
 
-	return(!FileSeek((UINT32)uiHandle, iPos, uiHow));
+	return(!FileSeek((HWFILE)uiHandle, iPos, uiHow));
 }
 
 static INT F_CALLBACKAPI SoundFileTell(void *uiHandle)
 {
-	return(FileGetPos((UINT32)uiHandle));
+	return(FileGetPos((HWFILE)uiHandle));
 }
 
 //*******************************************************************************

@@ -53,12 +53,30 @@ void ensureRenderer(int w, int h) {
 		SDL_RenderSetLogicalSize(g_ren, w, h);
 	}
 }
+// Debug aid: JA2_SCREENSHOT=<path.bmp> writes the presented frame there (24-bit BMP) about once per second;
+// a %d in the path numbers the frames.
+void dumpFrame(const DDSurf *s) {
+	static const char *path = getenv("JA2_SCREENSHOT"); if (!path) return;
+	static Uint32 last = 0; Uint32 now = SDL_GetTicks(); if (now - last < 1000) return; last = now;
+	static int n = 0; char name[1024]; snprintf(name, sizeof name, path, n++);   // path may contain %d for numbered frames
+	FILE *f = fopen(name, "wb"); if (!f) return;
+	const int w = s->w, h = s->h, row = (w * 3 + 3) & ~3; const uint32_t size = 54 + (uint32_t)row * h;
+	uint8_t hdr[54] = {'B', 'M'}; auto put32 = [&](int o, uint32_t v) { memcpy(hdr + o, &v, 4); };
+	put32(2, size); put32(10, 54); put32(14, 40); put32(18, (uint32_t)w); put32(22, (uint32_t)h); hdr[26] = 1; hdr[28] = 24; put32(34, (uint32_t)row * h);
+	fwrite(hdr, 1, 54, f); std::vector<uint8_t> line(row, 0);
+	for (int y = h - 1; y >= 0; --y) {
+		const uint16_t *src = reinterpret_cast<const uint16_t *>(&s->mem[(size_t)y * s->pitch]);
+		for (int x = 0; x < w; ++x) { uint16_t p = src[x]; line[x * 3 + 0] = (uint8_t)((p & 0x1F) << 3); line[x * 3 + 1] = (uint8_t)(((p >> 5) & 0x3F) << 2); line[x * 3 + 2] = (uint8_t)((p >> 11) << 3); }
+		fwrite(line.data(), 1, row, f); }
+	fclose(f);
+}
 void present(bool force) {
 	if (!g_primary || !g_dirty) return;
 	if (!pthread_main_np()) return;   // SDL rendering (Metal) is main-thread only; the main loop (PeekMessage/GetMessage) presents
 	Uint32 now = SDL_GetTicks(); if (!force && now - g_lastPresent < 8) return;
 	ensureRenderer(g_primary->w, g_primary->h); if (!g_tex) return;
 	if (getenv("JA2_TRACE_VIDEO")) fprintf(stderr, "present %dx%d pitch=%d mem=%zu tex=%dx%d\n", g_primary->w, g_primary->h, g_primary->pitch, g_primary->mem.size(), g_texW, g_texH);
+	dumpFrame(g_primary);
 	SDL_UpdateTexture(g_tex, nullptr, g_primary->mem.data(), g_primary->pitch);
 	SDL_RenderClear(g_ren); SDL_RenderCopy(g_ren, g_tex, nullptr, nullptr); SDL_RenderPresent(g_ren);
 	g_dirty = false; g_lastPresent = now;

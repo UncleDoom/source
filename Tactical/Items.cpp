@@ -1230,7 +1230,12 @@ std::vector<POCKETTYPE> LBEPocketType;
 //TODO make the indices of this a define, because I do not know what is a large pocket (I guess 3)
 
 // THE_BOB : added for pocket popup definitions
+#ifdef JA2_MACOS
+// never destroyed: popupDef owns raw pointers and is copied by value, so tearing the map down at exit double-frees
+std::map<UINT8,popupDef>& LBEPocketPopup = *new std::map<UINT8,popupDef>;
+#else
 std::map<UINT8,popupDef> LBEPocketPopup;
+#endif
 
 //POCKETTYPE LBEPocketType[MAXITEMS+1]; //= 
 //{

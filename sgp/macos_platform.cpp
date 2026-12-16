@@ -1,3 +1,5 @@
+#include <functional>
+#include <pthread.h>
 // Win32 API subset implemented on top of POSIX / SDL2 for the macOS build.
 // Declarations live in compat/win_compat.h. Anything that is only partly implemented is marked TODO.
 #ifdef JA2_MACOS
@@ -269,9 +271,22 @@ HWND CreateWindowEx(DWORD, const char *, const char *title, DWORD style, int x, 
 	SDL_StartTextInput();
 	return g_window;
 }
-BOOL ShowWindow(HWND h, int cmd) { if (!h) return FALSE; if (cmd == SW_HIDE) SDL_HideWindow((SDL_Window *)h); else if (cmd == SW_MINIMIZE) SDL_MinimizeWindow((SDL_Window *)h); else if (cmd == SW_RESTORE) SDL_RestoreWindow((SDL_Window *)h); else SDL_ShowWindow((SDL_Window *)h); return TRUE; }
+// AppKit-backed SDL window calls must run on the main thread. Calls made from the game thread are queued and run by the
+// main thread's message pump (PeekMessage); they are all fire-and-forget, so running them a moment later is fine.
+namespace {
+std::mutex g_mainCallsLock; std::vector<std::function<void()>> g_mainCalls;
+void onMain(std::function<void()> fn) {
+	if (pthread_main_np()) { fn(); return; }
+	std::lock_guard<std::mutex> g(g_mainCallsLock); g_mainCalls.push_back(std::move(fn));
+}
+void runMainCalls() {
+	std::vector<std::function<void()>> calls; { std::lock_guard<std::mutex> g(g_mainCallsLock); calls.swap(g_mainCalls); }
+	for (auto &fn : calls) fn();
+}
+}
+BOOL ShowWindow(HWND h, int cmd) { onMain([=]() { if (!h) return FALSE; if (cmd == SW_HIDE) SDL_HideWindow((SDL_Window *)h); else if (cmd == SW_MINIMIZE) SDL_MinimizeWindow((SDL_Window *)h); else if (cmd == SW_RESTORE) SDL_RestoreWindow((SDL_Window *)h); else SDL_ShowWindow((SDL_Window *)h); return TRUE; }); return TRUE; }
 BOOL UpdateWindow(HWND) { return TRUE; }
-HWND SetFocus(HWND h) { if (h) SDL_RaiseWindow((SDL_Window *)h); return h; }
+HWND SetFocus(HWND h) { onMain([=]() { if (h) SDL_RaiseWindow((SDL_Window *)h); return h; }); return h; }
 BOOL SetForegroundWindow(HWND h) { return SetFocus(h) != nullptr; }
 HWND FindWindowEx(HWND, HWND, const char *, const char *) { return nullptr; }   // single-instance check: never finds another
 BOOL IsWindowVisible(HWND h) { return h && !(SDL_GetWindowFlags((SDL_Window *)h) & SDL_WINDOW_HIDDEN); }
@@ -281,16 +296,18 @@ BOOL ScreenToClient(HWND h, POINT *p) { int x = 0, y = 0; if (h) SDL_GetWindowPo
 BOOL GetCursorPos(POINT *p) { int x = 0, y = 0; SDL_GetGlobalMouseState(&x, &y); p->x = x; p->y = y; return TRUE; }
 BOOL AdjustWindowRectEx(RECT *, DWORD, BOOL, DWORD) { return TRUE; }
 BOOL OffsetRect(RECT *r, int dx, int dy) { r->left += dx; r->right += dx; r->top += dy; r->bottom += dy; return TRUE; }
-BOOL SetWindowPos(HWND h, HWND, int x, int y, int, int, UINT) { if (h) SDL_SetWindowPosition((SDL_Window *)h, x, y); return TRUE; }
+BOOL SetWindowPos(HWND h, HWND, int x, int y, int, int, UINT) { onMain([=]() { if (h) SDL_SetWindowPosition((SDL_Window *)h, x, y); return TRUE; }); return TRUE; }
 HCURSOR SetCursor(HCURSOR c) { return c; }   // the game draws its own software cursor
-int ShowCursor(BOOL show) { SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE); return show; }
-BOOL ClipCursor(const RECT *r) { if (g_window) SDL_SetWindowGrab(g_window, r ? SDL_TRUE : SDL_FALSE); return TRUE; }
+int ShowCursor(BOOL show) { onMain([=]() { SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE); return show; }); return show; }
+BOOL ClipCursor(const RECT *r) { const bool grab = r != nullptr; onMain([=]() { if (g_window) SDL_SetWindowGrab(g_window, grab ? SDL_TRUE : SDL_FALSE); }); return TRUE; }
 BOOL GetClipCursor(RECT *r) { return GetClientRect(g_window, r); }
-BOOL SetCursorPos(int x, int y) { if (g_window) { int wx = 0, wy = 0; SDL_GetWindowPosition(g_window, &wx, &wy); SDL_WarpMouseInWindow(g_window, x - wx, y - wy); } return TRUE; }
+BOOL SetCursorPos(int x, int y) { onMain([=]() { if (g_window) { int wx = 0, wy = 0; SDL_GetWindowPosition(g_window, &wx, &wy); SDL_WarpMouseInWindow(g_window, x - wx, y - wy); } return TRUE; }); return TRUE; }
 LRESULT DefWindowProc(HWND, UINT, WPARAM, LPARAM) { return 0; }
 void PostQuitMessage(int code) { g_quitPosted = true; g_quitCode = code; }
 UINT RegisterWindowMessage(const char *name) { g_regMsgs.push_back(name); return 0xC000 + (UINT)g_regMsgs.size(); }
 int MessageBox(HWND, const char *text, const char *caption, UINT type) {
+	fprintf(stderr, "MessageBox [%s]: %s\n", caption ? caption : "", text ? text : "");
+	if (!pthread_main_np()) return 1;   // AppKit windows may only be touched from the main thread; the game thread just logs
 	SDL_ShowSimpleMessageBox((type & MB_ICONERROR) ? SDL_MESSAGEBOX_ERROR : SDL_MESSAGEBOX_WARNING, caption ? caption : "", text ? text : "", g_window); return 1; }
 int MessageBoxW(HWND h, const wchar_t *text, const wchar_t *caption, UINT type) {
 	char t[2048], c[256]; WideCharToMultiByte(CP_UTF8, 0, text, -1, t, sizeof t, nullptr, nullptr); WideCharToMultiByte(CP_UTF8, 0, caption, -1, c, sizeof c, nullptr, nullptr); return MessageBox(h, t, c, type); }
@@ -308,6 +325,10 @@ void *AddVectoredExceptionHandler(ULONG, PVECTORED_EXCEPTION_HANDLER_T) { return
 extern "C++" void ja2_PresentIfDirty();
 SDL_Window *ja2_GetSDLWindow() { return g_window; }
 BOOL PeekMessage(MSG *m, HWND, UINT, UINT, UINT flags) {
+	// Window messages belong to the main thread (as on Windows, where another thread's queue is simply empty). AppKit also
+	// throws if events are pumped anywhere else, so the game thread (e.g. DequeueAllKeyBoardEvents) just sees no messages.
+	if (!pthread_main_np()) return FALSE;
+	runMainCalls();
 	ja2_PresentIfDirty();
 	if (g_queue.empty()) pumpSDL();
 	if (g_queue.empty()) { if (g_quitPosted) { *m = MSG{}; m->message = WM_QUIT; m->wParam = (WPARAM)g_quitCode; return TRUE; } return FALSE; }

@@ -1400,6 +1400,9 @@ static void SGPGameLoop()
 	}
 }
 
+#ifdef JA2_MACOS
+#include <cxxabi.h>
+#endif
 static bool CallGameLoop(bool wait)
 {
 	static int numUnsuccessfulTries = 0;
@@ -1421,8 +1424,13 @@ static bool CallGameLoop(bool wait)
 			SGPGameLoop();
 			numUnsuccessfulTries = 0;
 		}
+		catch (sgp::Exception &ex) { fprintf(stderr, "Game loop: sgp::Exception: %s\n", ex.what()); ++numUnsuccessfulTries; }
+		catch (vfs::Exception &ex) { fprintf(stderr, "Game loop: vfs::Exception: %s\n", ex.getExceptionString().utf8().c_str()); ++numUnsuccessfulTries; }
+		catch (std::exception &ex) { fprintf(stderr, "Game loop: std::exception: %s\n", ex.what()); ++numUnsuccessfulTries; }
 		catch (...)
 		{
+			std::type_info *t = abi::__cxa_current_exception_type();
+			fprintf(stderr, "Game loop: exception of type %s\n", t ? t->name() : "?");
 			++numUnsuccessfulTries;
 		}
 	}
@@ -1453,10 +1461,13 @@ static bool CallGameLoop(bool wait)
 }
 
 #ifdef JA2_MACOS
+#include <unistd.h>
 int main(int argc, char **argv)
 {
 	// TODO: forward argv to GetCommandLineW()
 	(void)argc; (void)argv;
+	// Not started from a terminal (Finder, open): keep diagnostics (crash backtraces, exceptions) in ja2_macos.log
+	if (!isatty(2)) { freopen("ja2_macos.log", "w", stderr); setvbuf(stderr, NULL, _IONBF, 0); }
 	return WinMain(NULL, NULL, (LPSTR)"", 1);
 }
 #endif
