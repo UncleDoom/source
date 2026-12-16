@@ -1189,7 +1189,14 @@ void UnusedAPsToBreath( SOLDIERTYPE * pSoldier )
 	if ( !( gTacticalStatus.uiFlags & TURNBASED ) || !(gTacticalStatus.uiFlags & INCOMBAT ) )
 	{
 		// ALRIGHT, GIVE A FULL AMOUNT BACK, UNLES MODIFIED BY WHAT ACTIONS WE WERE DOING
-		sBreathPerAP = GetBreathPerAP( pSoldier, pSoldier->usAnimState );
+		// BEGIN fix: breath of mercs outside the loaded sector (added in the JA2 macOS port, 2026-12-16)
+		// A merc who is not in the loaded sector (travelling, or on assignment elsewhere) isn't animating, so his
+		// animation can be stale (e.g. still RUNNING after leaving the sector mid-move, see RemoveSoldierFromTacticalSector).
+		// Since realtime breath loss is allowed, a stale moving animation drained him for the whole trip. Rest him as
+		// standing instead.
+		const BOOLEAN fOutsideLoadedSector = !pSoldier->bInSector;
+		sBreathPerAP = GetBreathPerAP( pSoldier, fOutsideLoadedSector ? STANDING : pSoldier->usAnimState );
+		// END fix: breath of mercs outside the loaded sector
 
 		// adjust for carried weight
 		sBreathPerAP = sBreathPerAP * 100 / BreathPointAdjustmentForCarriedWeight( pSoldier );
@@ -1210,7 +1217,7 @@ void UnusedAPsToBreath( SOLDIERTYPE * pSoldier )
 		{
 			// We have a gain, now limit this depending on what we were doing...
 			// OK for RT, look at how many tiles we have moved, our last move anim
-			if ( pSoldier->ubTilesMovedPerRTBreathUpdate > 0 )
+			if ( pSoldier->ubTilesMovedPerRTBreathUpdate > 0 && !fOutsideLoadedSector ) // fix: breath of mercs outside the loaded sector (see BEGIN/END above)
 			{
 				// How long have we done this for?
 				// And what anim were we doing?

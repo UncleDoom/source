@@ -10087,6 +10087,29 @@ void RemoveSoldierFromTacticalSector( SOLDIERTYPE *pSoldier, BOOLEAN fAdjustSele
     // reset merc's opplist
     InitSoldierOppList( pSoldier );
 
+    // BEGIN fix: mercs leaving the sector mid-move (added in the JA2 macOS port, 2026-12-16)
+    // A merc that leaves the loaded sector by strategic travel while still moving (e.g. the player opens the map screen
+    // while he runs, then plots a route) was removed with his moving animation intact and kept it until he was placed
+    // into another loaded sector. UnusedAPsToBreath() charges breath for the current animation in realtime, so he
+    // drained breath for the whole trip and could arrive collapsed. Leave the sector in the matching stationary stance
+    // instead, as walking off the map edge already does (SoldierGotoStationaryStance). The animation is set directly
+    // because the merc is being taken off the map; the next sector's placement initialises it properly.
+    if ( pSoldier->bTeam == gbPlayerNum && !( pSoldier->flags.uiStatusFlags & SOLDIER_VEHICLE ) &&
+         ( gAnimControl[ pSoldier->usAnimState ].uiFlags & ANIM_MOVING ) )
+    {
+        switch ( gAnimControl[ pSoldier->usAnimState ].ubEndHeight )
+        {
+            case ANIM_PRONE:  pSoldier->usAnimState = PRONE;     break;
+            case ANIM_CROUCH: pSoldier->usAnimState = CROUCHING; break;
+            default:          pSoldier->usAnimState = STANDING;  break;
+        }
+        pSoldier->pathing.usPathIndex = pSoldier->pathing.usPathDataSize = 0;
+        pSoldier->pathing.sFinalDestination = pSoldier->sGridNo;
+        pSoldier->usPendingAnimation = NO_PENDING_ANIMATION;
+        pSoldier->ubTilesMovedPerRTBreathUpdate = 0;
+    }
+    // END fix: mercs leaving the sector mid-move
+
     // Remove!
     pSoldier->RemoveSoldierFromGridNo( );
 
