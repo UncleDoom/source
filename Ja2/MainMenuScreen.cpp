@@ -19,6 +19,12 @@
 void BuildStashForSelectedSector( INT16 sMapX, INT16 sMapY, INT16 sMapZ );
 void SaveSeenAndUnseenItems( void );
 void ResetMapInventoryOffsets( void );
+#include "worlddef.h"
+#include "Exit Grids.h"
+#include "FileMan.h"
+extern EXITGRID *ExitGridTable;
+extern UINT16 gusNumExitGrids;
+#include "Scheduling.h"
 void HandleAllReachAbleItemsInTheSector( INT16 sSectorX, INT16 sSectorY, INT8 bSectorZ );
 #endif
 #include "Options Screen.h"
@@ -163,6 +169,28 @@ UINT32	MainMenuScreenHandle( )
 			fprintf(stderr, "JA2 test load: inventory opened\n"); fflush(stderr);
 			SaveSeenAndUnseenItems( );
 			fprintf(stderr, "JA2 test load: inventory closed\n");
+			// JA2_TEST_MAPS=1: read every sector map and check the exit grids, which come after the soldier placements
+			if ( getenv("JA2_TEST_MAPS") )
+			{
+				int maps = 0, failed = 0, schedules = 0;
+				for ( INT8 z = 0; z <= 3; ++z ) for ( INT16 y = 1; y <= 16; ++y ) for ( INT16 x = 1; x <= 16; ++x )
+				{
+					CHAR8 name[64], path[80];
+					GetMapFileName( x, y, z, name, FALSE, FALSE );
+					sprintf( path, "MAPS\\%s", name );
+					if ( !FileExists( path ) ) continue;
+					++maps;
+					BOOLEAN good = LoadWorld( name );
+					for ( UINT16 i = 0; good && i < gusNumExitGrids; ++i )
+						if ( ExitGridTable[i].iMapIndex != NOWHERE && ( ExitGridTable[i].iMapIndex < 0 || ExitGridTable[i].iMapIndex >= WORLD_MAX ) ) good = FALSE;
+					for ( SCHEDULENODE *s = gpScheduleList; good && s; s = s->next ) // schedules are the last section of a map
+						for ( int a = 0; a < MAX_SCHEDULE_ACTIONS; ++a )
+							if ( s->ubAction[a] >= NUM_SCHEDULE_ACTIONS || ( s->ubAction[a] && s->usTime[a] >= 24 * 60 && s->usTime[a] != 0xFFFF ) ) { good = FALSE; break; }
+					if ( good ) for ( SCHEDULENODE *s = gpScheduleList; s; s = s->next ) ++schedules;
+					if ( !good ) { ++failed; fprintf(stderr, "JA2 test maps: %s FAILED\n", name); }
+				}
+				fprintf(stderr, "JA2 test maps: %d maps read, %d failed, %d schedules checked\n", maps, failed, schedules);
+			}
 		}
 		fflush(stderr);
 		_exit(ok ? 0 : 1);
