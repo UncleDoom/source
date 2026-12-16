@@ -121,8 +121,6 @@ DWORD WaitForMultipleObjects(DWORD n, const HANDLE *h, BOOL all, DWORD ms) {
 DWORD WaitForMultipleObjectsEx(DWORD n, const HANDLE *h, BOOL all, DWORD ms, BOOL) { return WaitForMultipleObjects(n, h, all, ms); }
 void _makepath(char *out, const char *drive, const char *dir, const char *fname, const char *ext) {
 	std::string s = (dir ? dir : ""); if (!s.empty() && s.back() != '/' && s.back() != '\\') s += '/'; s += fname ? fname : ""; if (ext && *ext && *ext != '.') s += '.'; s += ext ? ext : ""; strcpy(out, s.c_str()); }
-SHORT GetAsyncKeyState(int) { return 0; }   // TODO: map VK_* onto SDL_GetKeyboardState in the input layer
-SHORT GetKeyState(int) { return 0; }
 
 // ---------- files ----------
 HANDLE CreateFile(const char *path, DWORD access, DWORD, void *, DWORD disp, DWORD, HANDLE) {
@@ -291,6 +289,34 @@ void pumpSDL() {
 	}
 }
 }
+
+// ---------- key state (GetKeyState / GetAsyncKeyState) ----------
+// Answered from SDL's live keyboard/mouse state. A key counts as the VK that vkFromKey() gives for it, so these agree
+// with the VKs in WM_KEYDOWN; the left/right modifier VKs and the mouse button VKs are handled explicitly.
+// SDL updates this state in the main thread's event pump; reading it from the game thread is a benign race.
+static bool MacVkDown(int vk) {
+	const Uint8 *ks = SDL_GetKeyboardState(nullptr);
+	switch (vk) {
+	case VK_LBUTTON: return (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON(SDL_BUTTON_LEFT)) != 0;
+	case VK_RBUTTON: return (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON(SDL_BUTTON_RIGHT)) != 0;
+	case VK_MBUTTON: return (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON(SDL_BUTTON_MIDDLE)) != 0;
+	case VK_XBUTTON1: return (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON(SDL_BUTTON_X1)) != 0;
+	case VK_XBUTTON2: return (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON(SDL_BUTTON_X2)) != 0;
+	case VK_LSHIFT: return ks[SDL_SCANCODE_LSHIFT]; case VK_RSHIFT: return ks[SDL_SCANCODE_RSHIFT];
+	case VK_LCONTROL: return ks[SDL_SCANCODE_LCTRL]; case VK_RCONTROL: return ks[SDL_SCANCODE_RCTRL];
+	case VK_LMENU: return ks[SDL_SCANCODE_LALT]; case VK_RMENU: return ks[SDL_SCANCODE_RALT];
+	}
+	if (vk <= 0) return false;
+	for (int sc = 0; sc < SDL_NUM_SCANCODES; ++sc)
+		if (ks[sc] && vkFromKey(SDL_GetKeyFromScancode((SDL_Scancode)sc)) == vk) return true;
+	return false;
+}
+static bool MacVkToggled(int vk) {
+	const SDL_Keymod m = SDL_GetModState();
+	return (vk == VK_CAPITAL && (m & KMOD_CAPS)) || (vk == VK_NUMLOCK && (m & KMOD_NUM)) || (vk == VK_SCROLL && (m & KMOD_SCROLL));
+}
+SHORT GetAsyncKeyState(int vk) { return MacVkDown(vk) ? (SHORT)0x8000 : 0; }
+SHORT GetKeyState(int vk) { return (SHORT)((MacVkDown(vk) ? 0x8000 : 0) | (MacVkToggled(vk) ? 1 : 0)); }
 
 ATOM RegisterClass(const WNDCLASS *wc) { g_wndProc = wc->lpfnWndProc; return 1; }
 HWND CreateWindowEx(DWORD, const char *, const char *title, DWORD style, int x, int y, int w, int h, HWND, HMENU, HINSTANCE, void *) {
