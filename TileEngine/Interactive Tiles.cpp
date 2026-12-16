@@ -935,6 +935,118 @@ BOOLEAN CheckVideoObjectScreenCoordinateInData( HVOBJECT hSrcVObject, UINT16 usI
 
 	SrcPtr= (UINT8 *)hSrcVObject->pPixData + uiOffset;
 
+#ifdef JA2_INLINE_ASM
+	__asm {
+
+		mov		esi, SrcPtr
+		mov		edi, iStartPos
+		xor		eax, eax
+		xor		ebx, ebx
+		xor		ecx, ecx
+
+BlitDispatch:
+
+		mov		cl, [esi]
+		inc		esi
+		or		cl, cl
+		js		BlitTransparent
+		jz		BlitDoneLine
+
+//BlitNonTransLoop:
+
+		clc
+		rcr		cl, 1
+		jnc		BlitNTL2
+
+		inc		esi
+
+		// Check
+		cmp		edi, iTestPos
+		je		BlitFound
+		add		edi, 1
+
+
+BlitNTL2:
+		clc
+		rcr		cl, 1
+		jnc		BlitNTL3
+
+		add		esi, 2
+
+		// Check
+		cmp		edi, iTestPos
+		je		BlitFound
+		add		edi, 1
+
+		// Check
+		cmp		edi, iTestPos
+		je		BlitFound
+		add		edi, 1
+
+
+BlitNTL3:
+
+		or		cl, cl
+		jz		BlitDispatch
+
+		xor		ebx, ebx
+
+BlitNTL4:
+
+		add		esi, 4
+
+		// Check
+		cmp		edi, iTestPos
+		je		BlitFound
+		add		edi, 1
+
+		// Check
+		cmp		edi, iTestPos
+		je		BlitFound
+		add		edi, 1
+
+		// Check
+		cmp		edi, iTestPos
+		je		BlitFound
+		add		edi, 1
+
+		// Check
+		cmp		edi, iTestPos
+		je		BlitFound
+		add		edi, 1
+
+		dec		cl
+		jnz		BlitNTL4
+
+		jmp		BlitDispatch
+
+BlitTransparent:
+
+		and		ecx, 07fH
+//		shl		ecx, 1
+		add		edi, ecx
+		jmp		BlitDispatch
+
+
+BlitDoneLine:
+
+// Here check if we have passed!
+		cmp		edi, iTestPos
+		jge		BlitDone
+
+		dec		usHeight
+		jz		BlitDone
+//		add		edi, LineSkip
+		jmp		BlitDispatch
+
+
+BlitFound:
+
+		mov		fDataFound, 1
+
+BlitDone:
+	}
+#else
 	{
 		const UINT8 *pSrc = SrcPtr;
 		INT32 iPos = iStartPos;
@@ -979,6 +1091,7 @@ BOOLEAN CheckVideoObjectScreenCoordinateInData( HVOBJECT hSrcVObject, UINT16 usI
 			pSrc += ubCount;
 		}
 	}
+#endif
 
 	return(fDataFound);
 
