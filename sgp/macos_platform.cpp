@@ -237,8 +237,11 @@ int vkFromKey(SDL_Keycode k) {
 	case SDLK_SPACE: return VK_SPACE; case SDLK_PAGEUP: return VK_PRIOR; case SDLK_PAGEDOWN: return VK_NEXT; case SDLK_END: return VK_END; case SDLK_HOME: return VK_HOME;
 	case SDLK_LEFT: return VK_LEFT; case SDLK_UP: return VK_UP; case SDLK_RIGHT: return VK_RIGHT; case SDLK_DOWN: return VK_DOWN;
 	case SDLK_INSERT: return VK_INSERT; case SDLK_DELETE: return VK_DELETE; case SDLK_PAUSE: return VK_PAUSE; case SDLK_CAPSLOCK: return VK_CAPITAL;
-	case SDLK_LSHIFT: return VK_LSHIFT; case SDLK_RSHIFT: return VK_RSHIFT; case SDLK_LCTRL: return VK_LCONTROL; case SDLK_RCTRL: return VK_RCONTROL;
-	case SDLK_LALT: return VK_LMENU; case SDLK_RALT: return VK_RMENU; case SDLK_NUMLOCKCLEAR: return VK_NUMLOCK; case SDLK_SCROLLLOCK: return VK_SCROLL;
+	// Windows reports modifiers in WM_KEYDOWN/WM_SYSKEYDOWN as the generic VK_SHIFT/VK_CONTROL/VK_MENU, never the
+	// left/right VK_L*/VK_R* codes; SGP's KeyDown() only recognises SHIFT/CTRL/ALT (16/17/18) and treats anything
+	// else as a typed key (e.g. VK_LSHIFT = 160 ended up as a character in the IMP name fields).
+	case SDLK_LSHIFT: case SDLK_RSHIFT: return VK_SHIFT; case SDLK_LCTRL: case SDLK_RCTRL: return VK_CONTROL;
+	case SDLK_LALT: case SDLK_RALT: return VK_MENU; case SDLK_NUMLOCKCLEAR: return VK_NUMLOCK; case SDLK_SCROLLLOCK: return VK_SCROLL;
 	case SDLK_PRINTSCREEN: return VK_SNAPSHOT;
 	case SDLK_KP_0: return VK_NUMPAD0; case SDLK_KP_1: return VK_NUMPAD1; case SDLK_KP_2: return VK_NUMPAD2; case SDLK_KP_3: return VK_NUMPAD3; case SDLK_KP_4: return VK_NUMPAD4;
 	case SDLK_KP_5: return VK_NUMPAD5; case SDLK_KP_6: return VK_NUMPAD6; case SDLK_KP_7: return VK_NUMPAD7; case SDLK_KP_8: return VK_NUMPAD8; case SDLK_KP_9: return VK_NUMPAD9;
