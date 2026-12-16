@@ -4089,6 +4089,194 @@ INT32	ClipX1, ClipY1, ClipX2, ClipY2;
 	LineSkip=(uiDestPitchBYTES-(BlitLength*2));
 	uiLineFlag=(iTempY&1);
 
+#ifdef JA2_INLINE_ASM
+	__asm {
+
+		mov		esi, SrcPtr
+		mov		edi, DestPtr
+		mov		edx, p16BPPPalette
+		xor		eax, eax
+		mov		ebx, ZPtr
+		xor		ecx, ecx
+
+		cmp		TopSkip, 0							// check for nothing clipped on top
+		je		LeftSkipSetup
+
+TopSkipLoop:										// Skips the number of lines clipped at the top
+
+		mov		cl, [esi]
+		inc		esi
+		or		cl, cl
+		js		TopSkipLoop
+		jz		TSEndLine
+
+		add		esi, ecx
+		jmp		TopSkipLoop
+
+TSEndLine:
+		dec		TopSkip
+		jnz		TopSkipLoop
+
+LeftSkipSetup:
+
+		mov		Unblitted, 0
+		mov		eax, LeftSkip
+		mov		LSCount, eax
+		or		eax, eax
+		jz		BlitLineSetup
+
+LeftSkipLoop:
+
+		mov		cl, [esi]
+		inc		esi
+
+		or		cl, cl
+		js		LSTrans
+
+		cmp		ecx, LSCount
+		je		LSSkip2								// if equal, skip whole, and start blit with new run
+		jb		LSSkip1								// if less, skip whole thing
+
+		add		esi, LSCount							// skip partial run, jump into normal loop for rest
+		sub		ecx, LSCount
+		mov		eax, BlitLength
+		mov		LSCount, eax
+		mov		Unblitted, 0
+		jmp		BlitNonTransLoop
+
+LSSkip2:
+		add		esi, ecx							// skip whole run, and start blit with new run
+		jmp		BlitLineSetup
+
+
+LSSkip1:
+		add		esi, ecx							// skip whole run, continue skipping
+		sub		LSCount, ecx
+		jmp		LeftSkipLoop
+
+
+LSTrans:
+		and		ecx, 07fH
+		cmp		ecx, LSCount
+		je		BlitLineSetup					// if equal, skip whole, and start blit with new run
+		jb		LSTrans1							// if less, skip whole thing
+
+		sub		ecx, LSCount							// skip partial run, jump into normal loop for rest
+		mov		eax, BlitLength
+		mov		LSCount, eax
+		mov		Unblitted, 0
+		jmp		BlitTransparent
+
+
+LSTrans1:
+		sub		LSCount, ecx							// skip whole run, continue skipping
+		jmp		LeftSkipLoop
+
+
+BlitLineSetup:									// Does any actual blitting (trans/non) for the line
+		mov		eax, BlitLength
+		mov		LSCount, eax
+		mov		Unblitted, 0
+
+BlitDispatch:
+
+		cmp		LSCount, 0							// Check to see if we're done blitting
+		je		RightSkipLoop
+
+		mov		cl, [esi]
+		inc		esi
+		or		cl, cl
+		js		BlitTransparent
+
+BlitNonTransLoop:								// blit non-transparent pixels
+
+		cmp		ecx, LSCount
+		jbe		BNTrans1
+
+		sub		ecx, LSCount
+		mov		Unblitted, ecx
+		mov		ecx, LSCount
+
+BNTrans1:
+		sub		LSCount, ecx
+
+BlitNTL1:
+
+		test	uiLineFlag, 1
+		jz		BlitNTL6
+
+		test	edi, 2
+		jz		BlitNTL2
+		jmp		BlitNTL7
+
+BlitNTL6:
+		test	edi, 2
+		jnz		BlitNTL2
+
+BlitNTL7:
+		mov		ax, [ebx]
+		cmp		ax, usZValue
+		ja		BlitNTL2
+
+		//mov		ax, usZValue
+		//mov		[ebx], ax
+
+		xor		eax, eax
+
+		mov		al, [esi]
+		mov		ax, [edx+eax*2]
+		mov		[edi], ax
+
+BlitNTL2:
+		inc		esi
+		add		edi, 2
+		add		ebx, 2
+		dec		cl
+		jnz		BlitNTL1
+
+//BlitLineEnd:
+		add		esi, Unblitted
+		jmp		BlitDispatch
+
+BlitTransparent:											// skip transparent pixels
+
+		and		ecx, 07fH
+		cmp		ecx, LSCount
+		jbe		BTrans1
+
+		mov		ecx, LSCount
+
+BTrans1:
+
+		sub		LSCount, ecx
+//		shl		ecx, 1
+		add	ecx, ecx
+		add		edi, ecx
+		add		ebx, ecx
+		jmp		BlitDispatch
+
+
+RightSkipLoop:												// skip along until we hit and end-of-line marker
+
+
+RSLoop1:
+		mov		al, [esi]
+		inc		esi
+		or		al, al
+		jnz		RSLoop1
+
+		xor		uiLineFlag, 1
+		dec		BlitHeight
+		jz		BlitDone
+		add		edi, LineSkip
+		add		ebx, LineSkip
+
+		jmp		LeftSkipSetup
+
+
+BlitDone:
+	}
+#else
 	{
 		UINT8 *pSrc = SrcPtr;
 		UINT8 *pDst = DestPtr;
@@ -4196,6 +4384,7 @@ INT32	ClipX1, ClipY1, ClipX2, ClipY2;
 			pZ += LineSkip;
 		}
 	}
+#endif
 
 	return(TRUE);
 
@@ -4247,6 +4436,76 @@ BOOLEAN Blt8BPPDataTo16BPPBufferTransZ( UINT16 *pBuffer, UINT32 uiDestPitchBYTES
 	p16BPPPalette = hSrcVObject->pShadeCurrent;
 	LineSkip=(uiDestPitchBYTES-(usWidth*2));
 
+#ifdef JA2_INLINE_ASM
+	__asm {
+
+		mov		esi, SrcPtr
+		mov		edi, DestPtr
+		mov		edx, p16BPPPalette
+		xor		eax, eax
+		mov		ebx, ZPtr
+		xor		ecx, ecx
+
+BlitDispatch:
+
+		mov		cl, [esi]
+		inc		esi
+		or		cl, cl
+		js		BlitTransparent
+		jz		BlitDoneLine
+
+//BlitNonTransLoop:
+
+		xor		eax, eax
+
+BlitNTL4:
+
+		mov		ax, usZValue
+		cmp		ax, [ebx]
+		jb		BlitNTL5
+
+		mov		[ebx], ax
+
+		xor		ah, ah
+		mov		al, [esi]
+		mov		ax, [edx+eax*2]
+		mov		[edi], ax
+
+BlitNTL5:
+		inc		esi
+		inc		edi
+		inc		ebx
+		inc		edi
+		inc		ebx
+
+		dec		cl
+		jnz		BlitNTL4
+
+		jmp		BlitDispatch
+
+
+BlitTransparent:
+
+		and		ecx, 07fH
+//		shl		ecx, 1
+		add	ecx, ecx
+		add		edi, ecx
+		add		ebx, ecx
+		jmp		BlitDispatch
+
+
+BlitDoneLine:
+
+		dec		usHeight
+		jz		BlitDone
+		add		edi, LineSkip
+		add		ebx, LineSkip
+		jmp		BlitDispatch
+
+
+BlitDone:
+	}
+#else
 	{
 		UINT8 *pSrc = SrcPtr;
 		UINT8 *pDst = DestPtr;
@@ -4284,6 +4543,7 @@ BOOLEAN Blt8BPPDataTo16BPPBufferTransZ( UINT16 *pBuffer, UINT32 uiDestPitchBYTES
 			}
 		}
 	}
+#endif
 
 	return(TRUE);
 
@@ -4335,6 +4595,73 @@ BOOLEAN Blt8BPPDataTo16BPPBufferTransZNB( UINT16 *pBuffer, UINT32 uiDestPitchBYT
 	p16BPPPalette = hSrcVObject->pShadeCurrent;
 	LineSkip=(uiDestPitchBYTES-(usWidth*2));
 
+#ifdef JA2_INLINE_ASM
+	__asm {
+
+		mov		esi, SrcPtr
+		mov		edi, DestPtr
+		mov		edx, p16BPPPalette
+		xor		eax, eax
+		mov		ebx, ZPtr
+		xor		ecx, ecx
+
+BlitDispatch:
+
+		mov		cl, [esi]
+		inc		esi
+		or		cl, cl
+		js		BlitTransparent
+		jz		BlitDoneLine
+
+//BlitNonTransLoop:
+
+		xor		eax, eax
+
+BlitNTL4:
+
+		mov		ax, [ebx]
+		cmp		ax, usZValue
+		ja		BlitNTL5
+
+		xor		ah, ah
+		mov		al, [esi]
+		mov		ax, [edx+eax*2]
+		mov		[edi], ax
+
+BlitNTL5:
+		inc		esi
+		inc		edi
+		inc		ebx
+		inc		edi
+		inc		ebx
+		dec		cl
+		jnz		BlitNTL4
+
+		jmp		BlitDispatch
+
+
+BlitTransparent:
+
+		and		ecx, 07fH
+//		shl		ecx, 1
+		add	ecx, ecx
+		add		edi, ecx
+		add		ebx, ecx
+		jmp		BlitDispatch
+
+
+BlitDoneLine:
+
+		dec		usHeight
+		jz		BlitDone
+		add		edi, LineSkip
+		add		ebx, LineSkip
+		jmp		BlitDispatch
+
+
+BlitDone:
+	}
+#else
 	{
 		UINT8 *s = SrcPtr;
 		UINT8 *d = DestPtr;
@@ -4371,6 +4698,7 @@ BOOLEAN Blt8BPPDataTo16BPPBufferTransZNB( UINT16 *pBuffer, UINT32 uiDestPitchBYT
 		}
 		usHeight = h;
 	}
+#endif
 
 	return(TRUE);
 
