@@ -11,6 +11,16 @@
 #include "GameSettings.h"
 #include "SaveLoadScreen.h"
 #include "SaveLoadGame.h"
+#ifdef JA2_MACOS
+#include "World Items.h"
+#include "strategicmap.h"
+#include "Map Screen Interface.h"
+#include "Map Screen Interface Map.h"
+void BuildStashForSelectedSector( INT16 sMapX, INT16 sMapY, INT16 sMapZ );
+void SaveSeenAndUnseenItems( void );
+void ResetMapInventoryOffsets( void );
+void HandleAllReachAbleItemsInTheSector( INT16 sSectorX, INT16 sSectorY, INT8 bSectorZ );
+#endif
 #include "Options Screen.h"
 #include	"english.h"
 #include	"gameloop.h"
@@ -139,6 +149,21 @@ UINT32	MainMenuScreenHandle( )
 		fprintf(stderr, "JA2 test load: SaveGame%02d.sav ...\n", slot);
 		const BOOLEAN ok = LoadSavedGame(slot + SAVE__END_TURN_NUM_2);
 		fprintf(stderr, "JA2 test load: SaveGame%02d.sav %s\n", slot, ok ? "loaded OK" : "FAILED");
+		if ( ok ) // copy every world item, as the sector inventory does: a damaged item crashes here
+		{
+			size_t n = 0, stacks = 0;
+			for ( size_t i = 0; i < gWorldItems.size(); ++i )
+				if ( gWorldItems[i].fExists ) { OBJECTTYPE copy( gWorldItems[i].object ); ++n; stacks += copy.objectStack.size(); }
+			fprintf(stderr, "JA2 test load: sector %d,%d,%d: %zu world items copied (%zu stacked objects); guiNumWorldItems %u, gWorldItems.size() %zu\n", (int)gWorldSectorX, (int)gWorldSectorY, (int)gbWorldSectorZ, n, stacks, guiNumWorldItems, gWorldItems.size());
+			// what the map screen does when the sector inventory of the loaded sector is opened and closed again
+			sSelMapX = gWorldSectorX; sSelMapY = gWorldSectorY; iCurrentMapSectorZ = gbWorldSectorZ;
+			ResetMapInventoryOffsets( ); // sets MAP_INVENTORY_POOL_SLOT_COUNT
+			HandleAllReachAbleItemsInTheSector( gWorldSectorX, gWorldSectorY, gbWorldSectorZ );
+			BuildStashForSelectedSector( sSelMapX, sSelMapY, (INT16)iCurrentMapSectorZ );
+			fprintf(stderr, "JA2 test load: inventory opened\n"); fflush(stderr);
+			SaveSeenAndUnseenItems( );
+			fprintf(stderr, "JA2 test load: inventory closed\n");
+		}
 		fflush(stderr);
 		_exit(ok ? 0 : 1);
 	}
