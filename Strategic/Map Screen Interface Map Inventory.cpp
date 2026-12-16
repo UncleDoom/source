@@ -3772,7 +3772,12 @@ void CheckGridNoOfItemsInMapScreenMapInventory()
 
 void SortSectorInventory( std::vector<WORLDITEM>& pInventory, UINT32 uiSizeOfArray )
 {
-#if _ITERATOR_DEBUG_LEVEL > 1//dnl ch75 061113 under debug VS2010 throws exceptions after qsort but not under VS2005 and VS2008, all release version seems to work fine
+#if defined(JA2_MACOS)
+	// qsort moves the WORLDITEMs as raw bytes, but they hold std::lists. libc++ keeps a list's end node inside the list
+	// object and the nodes point back to it, so after the move they point at the old place, and copying the item later
+	// (closing the sector inventory) crashed. Sort with real copies, using the same order.
+	std::stable_sort(pInventory.begin(), pInventory.begin() + uiSizeOfArray, [](const WORLDITEM& a, const WORLDITEM& b) { return MapScreenSectorInventoryCompare(&a, &b) < 0; });
+#elif _ITERATOR_DEBUG_LEVEL > 1//dnl ch75 061113 under debug VS2010 throws exceptions after qsort but not under VS2005 and VS2008, all release version seems to work fine
 	std::sort(pInventory.begin(), pInventory.begin() + uiSizeOfArray);
 #else
 	qsort((LPVOID)&pInventory.front(), (size_t)uiSizeOfArray, sizeof(WORLDITEM), MapScreenSectorInventoryCompare);
