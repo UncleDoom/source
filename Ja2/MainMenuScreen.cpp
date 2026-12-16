@@ -25,6 +25,8 @@ void ResetMapInventoryOffsets( void );
 extern EXITGRID *ExitGridTable;
 extern UINT16 gusNumExitGrids;
 #include "Scheduling.h"
+#include "Overhead.h"
+#include "Soldier Control.h"
 void HandleAllReachAbleItemsInTheSector( INT16 sSectorX, INT16 sSectorY, INT8 bSectorZ );
 #endif
 #include "Options Screen.h"
@@ -149,12 +151,31 @@ UINT32	MainMenuScreenHandle( )
 #ifdef JA2_MACOS
 	// Test switch: JA2_TEST_LOAD=<n> loads SaveGame<n>.sav as soon as the main menu is up, prints the result to stderr and
 	// quits, so save/load can be checked without the UI.
+	// Test switch: JA2_TEST_QUIT=1 presses the main menu's Exit button as soon as the menu is up.
+	if ( getenv("JA2_TEST_QUIT") && gbHandledMainMenu == 0 )
+		gbHandledMainMenu = QUIT;
 	if ( const char *testLoad = getenv("JA2_TEST_LOAD") )
 	{
 		const int slot = atoi(testLoad);
 		fprintf(stderr, "JA2 test load: SaveGame%02d.sav ...\n", slot);
-		const BOOLEAN ok = LoadSavedGame(slot + SAVE__END_TURN_NUM_2);
+		BOOLEAN ok = LoadSavedGame(slot + SAVE__END_TURN_NUM_2);
 		fprintf(stderr, "JA2 test load: SaveGame%02d.sav %s\n", slot, ok ? "loaded OK" : "FAILED");
+		if ( ok && getenv("JA2_TEST_MERCS") ) // print the player's mercs' breath and life right after loading, then again
+		{                                        // after saving to slot 9 and loading that (a save/load round trip)
+			for ( int pass = 0; pass < 2 && ok; ++pass )
+			{
+				fprintf(stderr, "JA2 test mercs: %s\n", pass ? "after save to slot 9 and reload" : "after load");
+				for ( UINT16 i = gTacticalStatus.Team[ OUR_TEAM ].bFirstID; i <= gTacticalStatus.Team[ OUR_TEAM ].bLastID; ++i )
+					if ( MercPtrs[ i ]->bActive )
+						fprintf(stderr, "JA2 test mercs: %-10ls life %d/%d breath %d/%d breathRed %d unregainable %ld assignment %d inSector %d\n", MercPtrs[i]->name, MercPtrs[i]->stats.bLife, MercPtrs[i]->stats.bLifeMax, MercPtrs[i]->bBreath, MercPtrs[i]->bBreathMax, MercPtrs[i]->sBreathRed, (long)MercPtrs[i]->lUnregainableBreath, MercPtrs[i]->bAssignment, MercPtrs[i]->bInSector);
+				if ( pass == 0 )
+				{
+					const BOOLEAN saved = SaveGame( 9 + SAVE__END_TURN_NUM_2, L"test round trip" );
+					ok = saved && LoadSavedGame( 9 + SAVE__END_TURN_NUM_2 );
+					fprintf(stderr, "JA2 test mercs: save to slot 9 %s, reload %s\n", saved ? "OK" : "FAILED", ok ? "OK" : "FAILED");
+				}
+			}
+		}
 		if ( ok ) // copy every world item, as the sector inventory does: a damaged item crashes here
 		{
 			size_t n = 0, stacks = 0;
