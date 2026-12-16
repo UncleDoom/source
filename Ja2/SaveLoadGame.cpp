@@ -1218,6 +1218,23 @@ BOOLEAN SOLDIERCREATE_STRUCT::Save(HWFILE hFile, bool fSavingMap, FLOAT dMajorMa
 	return(FALSE);
 }
 
+#ifdef JA2_MACOS
+// Map files were written by the 32-bit Windows editor, and the placement structs below are read from them as raw POD.
+// They hold one pointer, pExistingSoldier, right after bSectorZ: 4 bytes at a 4-aligned offset there, 8 bytes at an
+// 8-aligned offset here, so every later field and the record size differ. Read the Windows layout: the bytes before
+// the pointer as they are, skip its 4 bytes, and put the rest (1-byte fields) at their native offsets.
+static void LoadWin32PlacementPOD(void *pDst, INT8 **hBuffer, size_t uiBeforePtr, size_t uiNativePtr, size_t uiNativePODEnd)
+{
+	const size_t uiWin32Ptr = (uiBeforePtr + 3) & ~(size_t)3;
+	const size_t uiTail = uiNativePODEnd - (uiNativePtr + sizeof(void*));
+	memcpy(pDst, *hBuffer, uiBeforePtr);
+	memset((char*)pDst + uiBeforePtr, 0, uiNativePtr + sizeof(void*) - uiBeforePtr); // padding and pExistingSoldier = NULL
+	memcpy((char*)pDst + uiNativePtr + sizeof(void*), *hBuffer + uiWin32Ptr + 4, uiTail);
+	*hBuffer += uiWin32Ptr + 4 + uiTail;
+}
+#define LOAD_WIN32_PLACEMENT_POD(T, pDst, hBuffer) LoadWin32PlacementPOD((pDst), (hBuffer), offsetof(T, bSectorZ) + sizeof(INT8), offsetof(T, pExistingSoldier), offsetof(T, endOfPOD))
+#endif
+
 BOOLEAN SOLDIERCREATE_STRUCT::Load(INT8 **hBuffer, FLOAT dMajorMapVersion, UINT8 ubMinorMapVersion)
 {
 	if(dMajorMapVersion >= 6.0 && ubMinorMapVersion > 26)
@@ -1225,18 +1242,30 @@ BOOLEAN SOLDIERCREATE_STRUCT::Load(INT8 **hBuffer, FLOAT dMajorMapVersion, UINT8
 		if(dMajorMapVersion < 7.0)
 		{
 			_OLD_SOLDIERCREATE_STRUCT OldSoldierCreateStruct;
+#ifdef JA2_MACOS
+			LOAD_WIN32_PLACEMENT_POD(_OLD_SOLDIERCREATE_STRUCT, &OldSoldierCreateStruct, hBuffer);
+#else
 			LOADDATA(&OldSoldierCreateStruct, *hBuffer, _OLD_SIZEOF_SOLDIERCREATE_STRUCT_POD);
+#endif
 			*this = OldSoldierCreateStruct;
 		}
 		else
+#ifdef JA2_MACOS
+			LOAD_WIN32_PLACEMENT_POD(SOLDIERCREATE_STRUCT, this, hBuffer);
+#else
 			LOADDATA(this, *hBuffer, SIZEOF_SOLDIERCREATE_STRUCT_POD);
+#endif
 		this->Inv.Load(hBuffer, dMajorMapVersion, ubMinorMapVersion);
 	}
 	else 
 	{
 		//ADB checksum was not saved under these circumstances!
 		OLD_SOLDIERCREATE_STRUCT_101 OldSavedSoldierInfo101;
+#ifdef JA2_MACOS
+		LOAD_WIN32_PLACEMENT_POD(OLD_SOLDIERCREATE_STRUCT_101, &OldSavedSoldierInfo101, hBuffer);
+#else
 		LOADDATA(&OldSavedSoldierInfo101, *hBuffer, SIZEOF_OLD_SOLDIERCREATE_STRUCT_101_POD);
+#endif
 		OldSavedSoldierInfo101.CopyOldInventoryToNew();
 		*this = OldSavedSoldierInfo101;
 	}
