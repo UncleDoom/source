@@ -17,6 +17,10 @@
 #include <sys/sysctl.h>
 #include <mach/mach_time.h>
 
+// libc++.dylib ships basic_string<wchar_t> compiled for 4-byte wchar_t. Instantiate it here (2-byte, -fshort-wchar) so every
+// call binds to this executable's copy (weak-def-coalesce) instead of the dylib's.
+template class std::basic_string<wchar_t>;
+
 // ---------- handles ----------
 namespace {
 enum HKind { HK_FILE, HK_EVENT, HK_FIND };
@@ -331,3 +335,23 @@ void setCrashUserHandle(const wchar_t *) {}
 void processCrashTelemetry(const wchar_t *) {}
 }
 #endif
+
+// ---- debug aid: print a native backtrace on fatal signals (set JA2_NO_CRASH_HANDLER to disable) ----
+#include <signal.h>
+#include <execinfo.h>
+#include <unistd.h>
+static void Ja2FatalSignal(int sig)
+{
+	void *frames[48];
+	int n = backtrace(frames, 48);
+	const char msg[] = "\n*** JA2 fatal signal, backtrace:\n";
+	write(2, msg, sizeof(msg) - 1);
+	backtrace_symbols_fd(frames, n, 2);
+	signal(sig, SIG_DFL);
+	raise(sig);
+}
+__attribute__((constructor)) static void Ja2InstallCrashHandler()
+{
+	if (getenv("JA2_NO_CRASH_HANDLER")) return;
+	signal(SIGSEGV, Ja2FatalSignal); signal(SIGBUS, Ja2FatalSignal); signal(SIGABRT, Ja2FatalSignal); signal(SIGILL, Ja2FatalSignal); signal(SIGTRAP, Ja2FatalSignal);
+}

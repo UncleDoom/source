@@ -147,7 +147,7 @@ bool vfs::CCreateUncompressed7zLibrary::addFile(vfs::tReadableFile* pFile)
 	}
 	catch(std::exception &ex)
 	{
-		std::wstringstream wss;
+		ja2_wstringstream wss;
 		wss << L"Could not open File \"" << pFile->getPath()() << L"\"";
 		VFS_RETHROW(wss.str().c_str(), ex);
 	}

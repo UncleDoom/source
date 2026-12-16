@@ -298,8 +298,14 @@ foreach(app IN LISTS ApplicationTargets)
   # executable for the application, e.g. JA2.exe
   set(exe ${app})
   if(APPLE)
-    add_executable(${exe} sgp/sgp.cpp Multiplayer/mp_stub.cpp)
+    # wchar16_libc.c: 2-byte wcslen/wmemcpy/... (libSystem's assume 4-byte wchar_t; libc++'s char_traits<wchar_t> calls them)
+    add_executable(${exe} sgp/sgp.cpp Multiplayer/mp_stub.cpp sgp/wchar16_libc.c)
     target_link_libraries(${exe} PRIVATE ${Ja2_Libraries})
+    # std::wstring members are explicitly instantiated in sgp/macos_platform.cpp (2-byte wchar_t). Keep those symbols private
+    # to the executable: otherwise dyld's weak-symbol coalescing rebinds them to libc++.dylib's 4-byte-wchar_t versions.
+    target_link_options(${exe} PRIVATE
+      "LINKER:-unexported_symbol,__ZNSt3__112basic_stringIwNS_11char_traitsIwEENS_9allocatorIwEEE*"
+      "LINKER:-unexported_symbol,__ZNKSt3__112basic_stringIwNS_11char_traitsIwEENS_9allocatorIwEEE*")
     set_target_properties(${exe} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
   else()
   add_executable(${exe} WIN32

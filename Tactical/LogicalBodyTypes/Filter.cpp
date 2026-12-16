@@ -91,7 +91,7 @@ void Filter::AddCriterion(UINT32 type, Filter* filter) {
 	criteria.insert(CriteriaMap::value_type(type, val));
 }
 
-void Filter::Dump(std::wstringstream& stream) {
+void Filter::Dump(ja2_wstringstream& stream) {
 	stream << L"<-------- Filter" << std::endl;
 	for (CriteriaMap::iterator ii = criteria.begin(); ii != criteria.end(); ii++) {
 		UINT32 flags = ii->first & _UNSET_FLAGS;

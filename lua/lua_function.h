@@ -62,7 +62,7 @@ public:
 					std::wstring wstr;
 					convert_string(_function_name, wstr);
 
-					std::wstringstream wss;
+					ja2_wstringstream wss;
 					wss << L"Execution of lua function '" << wstr << L"' failed : ";
 
 					convert_string(err, wstr);

@@ -73,7 +73,12 @@ typedef void *			PTR;
 typedef unsigned short	HNDL;
 typedef UINT8			BYTE;
 typedef CHAR8			STRING512[512];
+#ifdef JA2_MACOS
+// FileOpen() hands out a pointer disguised as a handle, so it must be pointer sized on LP64
+typedef uintptr_t		HWFILE;
+#else
 typedef UINT32			HWFILE;
+#endif
 
 #define SGPFILENAME_LEN 100
 typedef CHAR8 SGPFILENAME[SGPFILENAME_LEN];	

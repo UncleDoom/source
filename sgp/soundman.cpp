@@ -1915,6 +1915,8 @@ UINT32 uiSample;
 // FUNCTIONS TO SET / RESET SAMPLE FLAGS
 void SoundSetSampleFlags( UINT32 uiSample, UINT32 uiFlags )
 {
+	// uiSample == (UINT32)-1 means "no sample": on 32-bit that indexed element -1 harmlessly, on LP64 it is 4G elements away
+	if(uiSample >= SOUND_MAX_CACHED) return;
 	// CHECK FOR VALUE SAMPLE
 	if((pSampleList[ uiSample ].uiFlags&SAMPLE_ALLOCATED) )
 	{
@@ -1925,6 +1927,8 @@ void SoundSetSampleFlags( UINT32 uiSample, UINT32 uiFlags )
 
 void SoundRemoveSampleFlags( UINT32 uiSample, UINT32 uiFlags )
 {
+	// uiSample == (UINT32)-1 means "no sample": on 32-bit that indexed element -1 harmlessly, on LP64 it is 4G elements away
+	if(uiSample >= SOUND_MAX_CACHED) return;
 	// CHECK FOR VALID SAMPLE
 	if((pSampleList[ uiSample ].uiFlags&SAMPLE_ALLOCATED) )
 	{

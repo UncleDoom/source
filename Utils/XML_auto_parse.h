@@ -166,7 +166,7 @@ namespace xml_auto
 			XML_Parser& _parser = this->getParser();
 			if(!XML_Parse(_parser, buffer, length, TRUE))
 			{
-				std::wstringstream wss;
+				ja2_wstringstream wss;
 				wss << L"XML Parser Error : "
 					<< vfs::String::as_utf16(XML_ErrorString(XML_GetErrorCode(_parser)))
 					<< L" in line "

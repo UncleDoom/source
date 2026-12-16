@@ -231,6 +231,8 @@ JA2W_FN int ja2w_swscanf(const wchar_t *s, const wchar_t *fmt, ...) {
 #define wcscpy_s(d, n, s) ((void)ja2w_wcsncpy((d), (s), (n)), 0)
 #define wcscat_s(d, n, s) ((void)ja2w_wcscat((d), (s)), 0)
 
+#include "compat/ja2_wstream.h"
+
 #endif // JA2_MACOS
 #endif // __cplusplus
 #endif

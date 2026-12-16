@@ -2,6 +2,21 @@
 
 namespace LogicalBodyTypes {
 
+// Newer expat versions reject documents whose external entities expand a lot (billion-laughs protection). These data files
+// legitimately pull in many large entities, so switch the check off.
+#ifdef JA2_MACOS
+// sgp/expat.h is an old 1.95 copy that shadows the system header; declare the expat >= 2.4 calls we need (libexpat provides them)
+extern "C" unsigned char XML_SetBillionLaughsAttackProtectionMaximumAmplification(XML_Parser, float);
+extern "C" unsigned char XML_SetBillionLaughsAttackProtectionActivationThreshold(XML_Parser, unsigned long long);
+static void RelaxExpatLimits(XML_Parser p) {
+	XML_SetBillionLaughsAttackProtectionMaximumAmplification(p, 1.0e9f);
+	XML_SetBillionLaughsAttackProtectionActivationThreshold(p, 1ULL << 62);
+}
+#else
+static void RelaxExpatLimits(XML_Parser) {}
+#endif
+
+
 	AbstractXMLLoader::AbstractXMLLoader(XML_StartElementHandler startHandler, XML_EndElementHandler endHandler, XML_CharacterDataHandler charHandler, ParseDataFactoryFunc parseDataFactF) {
 	startElementHandler = startHandler;
 	endElementHandler = endHandler;
@@ -40,6 +55,7 @@ bool AbstractXMLLoader::LoadFromFile(const char* directoryName, const char* file
 	strcpy(fileNameFull, directoryName);
 	strcat(fileNameFull, fileName);
 	XML_Parser parser = XML_ParserCreate(NULL);
+	RelaxExpatLimits(parser);
 	AbstractXMLLoader::ParseData* data = parseDataFactFuncPntr(&parser);
 
 	std::string msg = "Loading ";
@@ -125,6 +141,7 @@ int XMLCALL AbstractXMLLoader::ExternalEntityHandler(XML_Parser args, const XML_
 	FileClose(hFile);
 	
 	XML_Parser extParser = XML_ExternalEntityParserCreate(*eArgs->pParser, context, NULL);
+	RelaxExpatLimits(extParser);
 	ParseData* data = (ParseData*)XML_GetUserData(*eArgs->pParser);
 	data->pParser = &extParser;
 	try {

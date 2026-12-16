@@ -121,9 +121,7 @@ namespace vfs
 	VFS_API bool			operator<(vfs::String const& s1, vfs::String const& s2);
 }
 
-VFS_API std::wostream& operator<<(std::wostream& out, vfs::String const& str);
-VFS_API std::wostream& operator<<(std::wostream& out, vfs::String::str_t const& str);
-VFS_API std::wostream& operator<<(std::wostream& out, const vfs::String::char_t* str);
+VFS_API ja2_wostream& operator<<(ja2_wostream& out, vfs::String const& str);
 
 namespace vfs
 {
@@ -217,7 +215,7 @@ public:
 		return _strstr.str();
 	}
 private:
-	std::basic_stringstream<vfs::String::char_t> _strstr;
+	ja2_wstringstream _strstr;
 };
 
 typedef BuildString _BS;

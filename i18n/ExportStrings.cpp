@@ -604,7 +604,7 @@ void ExportDialogues()
 		vfs::COpenReadFile rfile(it.value());
 		vfs::tReadableFile& file = rfile.file();
 
-		std::wstringstream wss;
+		ja2_wstringstream wss;
 		wss.str(file.getName().c_str());
 		int id=0;
 		wss >> id;

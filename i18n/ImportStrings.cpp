@@ -20,7 +20,7 @@ void Loc::ImportStrings()
 
 	for(int i=0; i<200; ++i)
 	{
-		std::wstringstream wss;
+		ja2_wstringstream wss;
 		for(int exp=2; exp>=0; --exp)
 		{
 			int t = (int)std::pow((double)10,(double)exp);

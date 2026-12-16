@@ -5,7 +5,7 @@
 #include "message.h"
 #include <iostream>
 
-static inline void flush_screen(std::wstringstream& stream)
+static inline void flush_screen(ja2_wstringstream& stream)
 {
 	std::wstring str = stream.str();
 	if(!str.empty())
@@ -121,7 +121,7 @@ void sgp::Logger::connectStream(sgp::Logger_ID id, std::ostream& stream)
 {
 	if(id >= 0 && id < _logs.size())
 	{
-		_logs[id].stream = &std::wcout;
+		_logs[id].stream = &ja2_wcout;
 	}
 }
 void sgp::Logger::disconnectStream(sgp::Logger_ID id)
@@ -140,7 +140,7 @@ void sgp::Logger::connectScreen(sgp::Logger_ID id)
 		{
 			disconnectScreen(id);
 		}
-		_logs[id].screen = new std::wstringstream;
+		_logs[id].screen = new ja2_wstringstream;
 	}
 }
 void sgp::Logger::disconnectScreen(sgp::Logger_ID id)
@@ -161,7 +161,7 @@ sgp::Logger::LogInstance sgp::Logger::logger(sgp::Logger_ID id)
 {
 	if(id < _logs.size())
 	{
-		std::wstringstream tmp;
+		ja2_wstringstream tmp;
 		tmp << L"[" << _logs[id].timer.running() << L"] : ";
 		std::wstring str(tmp.str());
 

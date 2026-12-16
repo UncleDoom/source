@@ -3,6 +3,7 @@
 // sgp/video.cpp and sgp/DirectDraw Calls.cpp use, over plain memory buffers. The primary surface is presented
 // through an SDL2 streaming texture (RGB565, the format the game's blitters are written for).
 #ifdef JA2_MACOS
+#include <pthread.h>
 #include "sgp.h"
 #include "ddraw.h"
 #include <SDL.h>
@@ -54,8 +55,10 @@ void ensureRenderer(int w, int h) {
 }
 void present(bool force) {
 	if (!g_primary || !g_dirty) return;
+	if (!pthread_main_np()) return;   // SDL rendering (Metal) is main-thread only; the main loop (PeekMessage/GetMessage) presents
 	Uint32 now = SDL_GetTicks(); if (!force && now - g_lastPresent < 8) return;
 	ensureRenderer(g_primary->w, g_primary->h); if (!g_tex) return;
+	if (getenv("JA2_TRACE_VIDEO")) fprintf(stderr, "present %dx%d pitch=%d mem=%zu tex=%dx%d\n", g_primary->w, g_primary->h, g_primary->pitch, g_primary->mem.size(), g_texW, g_texH);
 	SDL_UpdateTexture(g_tex, nullptr, g_primary->mem.data(), g_primary->pitch);
 	SDL_RenderClear(g_ren); SDL_RenderCopy(g_ren, g_tex, nullptr, nullptr); SDL_RenderPresent(g_ren);
 	g_dirty = false; g_lastPresent = now;

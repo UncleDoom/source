@@ -21,8 +21,8 @@ namespace sgp
 			LogData() : file(NULL), stream(NULL), screen(NULL) {};
 			vfs::HPTimer		timer;
 			vfs::Log*			file;
-			std::wostream*		stream;
-			std::wstringstream*	screen; 
+			ja2_wostream*		stream;
+			ja2_wstringstream*	screen; 
 		};
 	public:
 
