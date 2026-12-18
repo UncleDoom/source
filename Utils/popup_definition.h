@@ -52,7 +52,7 @@ protected:
 class popupDefContent{
 public:
 	popupDefContent();
-	~popupDefContent();
+	virtual ~popupDefContent(); // fix (JA2 macOS port): virtual, because instances are deleted through this base class; clang compiles such a delete of an abstract class with a non-virtual destructor into a trap
 	
 	virtual BOOL addToBox(POPUP * popup) = 0;
 
@@ -98,7 +98,7 @@ public:
 	popupDefContentGenerator() : generatorId(0){};
 	popupDefContentGenerator( UINT16 generatorId ) : generatorId( generatorId ){};
 
-	~popupDefContentGenerator();
+	~popupDefContentGenerator(){} // fix (JA2 macOS port): defined here as the .cpp says; it was only declared, which links once ~popupDefContent is virtual
 
 	BOOL addToBox(POPUP * popup);
 

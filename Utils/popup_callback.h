@@ -17,7 +17,7 @@ struct popupFnPtr {
 	class popupCallback{
 	public:
 		popupCallback(void){}
-		~popupCallback(void){}
+		virtual ~popupCallback(void){} // fix (JA2 macOS port): virtual, because instances are deleted through this base class; clang compiles such a delete of an abstract class with a non-virtual destructor into a trap
 
 		virtual void bind(popupFnPtr newFun) = 0;
 		virtual bool call(void) = 0;

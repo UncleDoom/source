@@ -29,7 +29,7 @@ namespace xml_auto
 		virtual bool handleText() {return false;};
 	protected:
 		ITransition() : _ref_count(0) {};
-		~ITransition() {};
+		virtual ~ITransition() {}; // fix (JA2 macOS port): virtual, because instances are deleted through this base class (undefined behaviour otherwise)
 	private:
 		int _ref_count;
 	};

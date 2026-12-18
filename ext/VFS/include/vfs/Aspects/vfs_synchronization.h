@@ -33,6 +33,7 @@ namespace vfs
 		class IMutex
 		{
 		public:
+			virtual ~IMutex() {} // fix (JA2 macOS port): virtual, because instances are deleted through this base class (undefined behaviour otherwise)
 			virtual void lock() {};
 			virtual void unlock() {};
 		};
