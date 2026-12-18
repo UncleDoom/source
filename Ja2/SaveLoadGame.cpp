@@ -6592,7 +6592,9 @@ BOOLEAN LoadSavedGame( int ubSavedGameID )
 
 	// anv: we need to rebuild ambient sounds now, as those added when loading tileset are removed
 	// in LoadStrategicEventsFromSavedGame
-	HandleNewSectorAmbience( gTilesets[ giCurrentTilesetID ].ubAmbientID );
+	// fix (JA2 macOS port): giCurrentTilesetID is -1 when the save has no sector loaded; gTilesets[-1] read before the array
+	if ( giCurrentTilesetID >= 0 && giCurrentTilesetID < MAX_TILESETS )
+		HandleNewSectorAmbience( gTilesets[ giCurrentTilesetID ].ubAmbientID );
 
 	ReportLoadProgress( L"Laptop Info", 0 );
 
