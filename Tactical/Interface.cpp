@@ -438,6 +438,11 @@ BOOLEAN InitializeTacticalInterface(	)
 	iIconImages[ USE_KEY_IMAGES ]					= UseLoadedButtonImage(iIconImages[ OPEN_DOOR_IMAGES	], -1, 3, 4, 5, -1 );
 	iIconImages[ USE_KEYRING_IMAGES ]			= UseLoadedButtonImage(iIconImages[ OPEN_DOOR_IMAGES	], -1, 6, 7, 8, -1 );
 	iIconImages[ EXPLOSIVE_DOOR_IMAGES ]	= UseLoadedButtonImage(iIconImages[ OPEN_DOOR_IMAGES	], -1, 15, 16, 17, -1 );
+#ifdef JA2_MACOS
+	// trace (JA2 macOS port): these stay loaded for the whole game; log anyone who frees one
+	for ( int iImg = 0; iImg < NUM_ICON_IMAGES; ++iImg )
+		MarkButtonImagePermanent( iIconImages[ iImg ] );
+#endif
 
 	// Load interface panels
 	vs_desc.fCreateFlags = VSURFACE_CREATE_FROMFILE | VSURFACE_SYSTEM_MEM_USAGE;

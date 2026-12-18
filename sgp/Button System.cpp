@@ -28,6 +28,44 @@
 		#endif
 #include <vector>
 
+#ifdef JA2_MACOS
+// BEGIN trace (JA2 macOS port): button image slot bookkeeping. A slot freed by code that still holds a stale slot
+// number gets reused by the next image loaded, and buttons of the first owner then show the new image (a tick in the
+// tactical movement menu). Always on: a warning when a slot is freed while a live button still draws from it.
+// JA2_TRACE_BUTTONIMG=1 also logs every load and unload with its callers.
+#include <dlfcn.h>
+#include <execinfo.h>
+static char gzButtonPicName[ MAX_BUTTON_PICS ][ 64 ];
+static GUI_BUTTON *gpButtonBeingRemoved = NULL;
+static bool gfButtonPicPermanent[ MAX_BUTTON_PICS ];
+static bool gfShuttingDownButtonImages = false;
+static bool ButtonImgTraceOn()
+{
+	static const bool on = getenv( "JA2_TRACE_BUTTONIMG" ) != NULL;
+	return on;
+}
+static void ButtonImgLog( const char *what, INT32 slot )
+{
+	void *frames[ 7 ];
+	int n = backtrace( frames, 7 );
+	char callers[ 600 ] = "";
+	for ( int i = 2; i < n; ++i )	// 0 = this function, 1 = the button function that logs
+	{
+		Dl_info info;
+		const char *name = ( dladdr( frames[ i ], &info ) && info.dli_sname ) ? info.dli_sname : "?";
+		size_t l = strlen( callers );
+		snprintf( callers + l, sizeof( callers ) - l, "%s%s", i > 2 ? " < " : "", name );
+	}
+	fprintf( stderr, "JA2 button image: %s slot %d (%s), called from %s\n", what, slot, gzButtonPicName[ slot ], callers );
+}
+void MarkButtonImagePermanent( INT32 Index )
+{
+	if ( Index >= 0 && Index < MAX_BUTTON_PICS )
+		gfButtonPicPermanent[ Index ] = true;
+}
+// END trace (JA2 macOS port)
+#endif
+
 
 //ATE: Added to let Wiz default creating mouse regions with no cursor, JA2 default to a cursor ( first one )
 	#define		MSYS_STARTING_CURSORVAL		0
@@ -227,6 +265,10 @@ INT32 LoadButtonImage(const STR8 filename, INT32 Grayed, INT32 OffNormal, INT32 
 	ButtonPictures[UseSlot].OnNormal=OnNormal;
 	ButtonPictures[UseSlot].OnHilite=OnHilite;
 	ButtonPictures[UseSlot].fFlags = GUI_BTN_NONE;
+#ifdef JA2_MACOS
+	snprintf( gzButtonPicName[ UseSlot ], sizeof( gzButtonPicName[ UseSlot ] ), "%s", filename ); // trace (JA2 macOS port)
+	if ( ButtonImgTraceOn() ) ButtonImgLog( "load", UseSlot );
+#endif
 
 	// Fit the button size to the largest image in the set
 	MaxWidth=MaxHeight=0;
@@ -350,6 +392,10 @@ INT32 UseLoadedButtonImage(INT32 LoadedImg, INT32 Grayed, INT32 OffNormal, INT32
 	ButtonPictures[UseSlot].OnNormal=OnNormal;
 	ButtonPictures[UseSlot].OnHilite=OnHilite;
 	ButtonPictures[UseSlot].fFlags = GUI_BTN_DUPLICATE_VOBJ;
+#ifdef JA2_MACOS
+	snprintf( gzButtonPicName[ UseSlot ], sizeof( gzButtonPicName[ UseSlot ] ), "copy of %d: %s", LoadedImg, gzButtonPicName[ LoadedImg ] ); // trace (JA2 macOS port)
+	if ( ButtonImgTraceOn() ) ButtonImgLog( "load", UseSlot );
+#endif
 
 	// Fit the button size to the largest image in the set
 	MaxWidth=MaxHeight=0;
@@ -472,6 +518,10 @@ INT32 UseVObjAsButtonImage(HVOBJECT hVObject, INT32 Grayed, INT32 OffNormal, INT
 	ButtonPictures[UseSlot].OnNormal=OnNormal;
 	ButtonPictures[UseSlot].OnHilite=OnHilite;
 	ButtonPictures[UseSlot].fFlags = GUI_BTN_EXTERNAL_VOBJ;
+#ifdef JA2_MACOS
+	snprintf( gzButtonPicName[ UseSlot ], sizeof( gzButtonPicName[ UseSlot ] ), "external vobject" ); // trace (JA2 macOS port)
+	if ( ButtonImgTraceOn() ) ButtonImgLog( "load", UseSlot );
+#endif
 
 	// Fit the button size to the largest image in the set
 	MaxWidth=MaxHeight=0;
@@ -582,6 +632,25 @@ void UnloadButtonImage(INT32 Index)
 		AssertMsg( 0, "Attempting to UnloadButtonImage that has a null vobj (already deleted).");
 	}
 
+#ifdef JA2_MACOS
+	// BEGIN trace (JA2 macOS port)
+	if ( ButtonImgTraceOn() ) ButtonImgLog( "unload", Index );
+	if ( gfButtonPicPermanent[ Index ] && !gfShuttingDownButtonImages )
+		ButtonImgLog( "WARNING: freeing a permanent image (stale slot number?),", Index );
+	gfButtonPicPermanent[ Index ] = false;
+	for ( INT32 iBtn = 0; iBtn < MAX_BUTTONS; ++iBtn )
+	{
+		GUI_BUTTON *pBtn = ButtonList[ iBtn ];
+		if ( pBtn && pBtn != gpButtonBeingRemoved && !( pBtn->uiFlags & ( BUTTON_GENERIC | BUTTON_HOT_SPOT ) ) && pBtn->ImageNum == (UINT32)Index )
+		{
+			char what[ 64 ];
+			snprintf( what, sizeof( what ), "WARNING: freeing, still used by button %d,", iBtn );
+			ButtonImgLog( what, Index );
+			break;
+		}
+	}
+	// END trace (JA2 macOS port)
+#endif
 	// If this is a duplicated button image, then don't trash the vobject
 	if(ButtonPictures[Index].fFlags & GUI_BTN_DUPLICATE_VOBJ || ButtonPictures[Index].fFlags & GUI_BTN_EXTERNAL_VOBJ)
 	{
@@ -1121,6 +1190,9 @@ void ShutdownButtonImageManager(void)
 	gfIgnoreShutdownAssertions = TRUE;
 	#endif
 
+#ifdef JA2_MACOS
+	gfShuttingDownButtonImages = true; // trace (JA2 macOS port)
+#endif
 	// Remove all QuickButton images
 	for(x=0;x<MAX_BUTTON_PICS;x++)
 		UnloadButtonImage(x);
@@ -1296,7 +1368,13 @@ void RemoveButton(INT32 iButtonID)
 		//and it is handled internally.	We delete it here.	This provides the advantage of less
 		//micromanagement, but with the disadvantage of wasting more memory if you have lots of
 		//buttons using the same graphics.
+#ifdef JA2_MACOS
+		gpButtonBeingRemoved = b; // trace (JA2 macOS port)
+#endif
 		UnloadButtonImage( b->ImageNum );
+#ifdef JA2_MACOS
+		gpButtonBeingRemoved = NULL;
+#endif
 	}
 
 	// ...kill it!!!
