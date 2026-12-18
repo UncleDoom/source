@@ -237,12 +237,6 @@ UINT32	MainMenuScreenHandle( )
 			}
 		}
 		fflush(stderr);
-		if ( ok && getenv("JA2_TEST_STAY") ) // keep playing from the loaded game instead of quitting
-		{
-			unsetenv("JA2_TEST_LOAD");
-			gfMainMenuScreenExit = TRUE;
-			return guiScreenToGotoAfterLoadingSavedGame;
-		}
 		_exit(ok ? 0 : 1);
 	}
 #endif

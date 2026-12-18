@@ -1910,7 +1910,8 @@ BOOLEAN ExecuteOverhead( )
         if ( ( GetJA2Clock( ) - guiWaitingForAllMercsToExitTimer ) > 2500 )
         {
 #ifdef JA2_MACOS
-            if ( getenv("JA2_TRACE_BREATH") )
+            static const bool s_traceBreath = getenv("JA2_TRACE_BREATH") != NULL;
+            if ( s_traceBreath )
                 fprintf(stderr, "JA2 sector: t=%u waited %u ms for %d merc(s) to exit, forcing (code %d)\n", GetJA2Clock(), GetJA2Clock() - guiWaitingForAllMercsToExitTimer, (int)gusNumMercsUntilWaitingOver, (int)gubWaitingForAllMercsToExitCode);
 #endif
             // OK, set num waiting to 0
@@ -10078,7 +10079,8 @@ void RemoveManFromTeam( INT8 bTeam )
 void RemoveSoldierFromTacticalSector( SOLDIERTYPE *pSoldier, BOOLEAN fAdjustSelected )
 {
 #ifdef JA2_MACOS
-	if ( getenv("JA2_TRACE_BREATH") && pSoldier->bTeam == gbPlayerNum )
+	static const bool s_traceBreath = getenv("JA2_TRACE_BREATH") != NULL;
+	if ( s_traceBreath && pSoldier->bTeam == gbPlayerNum )
 		fprintf(stderr, "JA2 sector: t=%u removing %ls from tactical, anim %d, waitAction %d\n", GetJA2Clock(), pSoldier->name, (int)pSoldier->usAnimState, (int)pSoldier->ubWaitActionToDo);
 #endif
     SoldierID   ubID;

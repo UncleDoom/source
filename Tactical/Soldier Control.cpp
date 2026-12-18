@@ -4221,7 +4221,8 @@ BOOLEAN SOLDIERTYPE::EVENT_InitNewSoldierAnim( UINT16 usNewState, UINT16 usStart
 
 	// Change state value!
 #ifdef JA2_MACOS
-	if ( this->bTeam == gbPlayerNum && this->usAnimState != usNewState && getenv("JA2_TRACE_BREATH") )
+	static const bool s_traceBreath = getenv("JA2_TRACE_BREATH") != NULL;
+	if ( s_traceBreath && this->bTeam == gbPlayerNum && this->usAnimState != usNewState )
 		fprintf(stderr, "JA2 anim: t=%u %ls %d -> %d (inSector %d, screen %u)\n", GetJA2Clock(), this->name, (int)this->usAnimState, (int)usNewState, (int)this->bInSector, guiCurrentScreen);
 #endif
 	this->usAnimState = usNewState;
