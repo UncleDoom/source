@@ -237,6 +237,9 @@ UINT32	MainMenuScreenHandle( )
 			}
 		}
 		fflush(stderr);
+		// JA2_TEST_FULLEXIT=1: leave through exit(), so the atexit shutdown (SGPExit, VFS teardown) runs as on a normal quit
+		if ( getenv("JA2_TEST_FULLEXIT") )
+			exit(ok ? 0 : 1);
 		_exit(ok ? 0 : 1);
 	}
 #endif
