@@ -113,7 +113,7 @@ UINT32		gubMPJExitScreen = MP_JOIN_SCREEN;	// The screen that is in control next
 UINT32		guiMPJMainBackGroundImage;
 
 // Wide-char strings that will hold the variables until they are transferred to the CHAR ascii fields
-CHAR16		gzPlayerHandleField[ 10+1 ] = {0} ;
+CHAR16		gzPlayerHandleField[ 11+1 ] = {0} ; // fix (JA2 macOS port): was 10+1, but the text box takes 11 characters and every caller (ini read of "Player Name", Get16BitStringFromField) passes 12, one past the end
 CHAR16		gzServerIPField[ 15+1 ] = {0} ;
 CHAR16		gzServerPortField[ 5+1 ] = {0} ;
 
