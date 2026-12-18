@@ -31,14 +31,18 @@
 #ifdef JA2_MACOS
 // BEGIN trace (JA2 macOS port): button image slot bookkeeping. A slot freed by code that still holds a stale slot
 // number gets reused by the next image loaded, and buttons of the first owner then show the new image (a tick in the
-// tactical movement menu). Always on: a warning when a slot is freed while a live button still draws from it.
+// tactical movement menu). Always on: a warning when a button is drawn from a slot that was reloaded since the button
+// was created, or when a tactical icon image (loaded once for the whole game) is freed before shutdown.
 // JA2_TRACE_BUTTONIMG=1 also logs every load and unload with its callers.
 #include <dlfcn.h>
 #include <execinfo.h>
 static char gzButtonPicName[ MAX_BUTTON_PICS ][ 64 ];
-static GUI_BUTTON *gpButtonBeingRemoved = NULL;
 static bool gfButtonPicPermanent[ MAX_BUTTON_PICS ];
 static bool gfShuttingDownButtonImages = false;
+static UINT32 guiButtonPicGen[ MAX_BUTTON_PICS ];		// bumped on every load into the slot
+static UINT32 guiButtonImgGenAtCreate[ MAX_BUTTONS ];	// the slot generation each button was created with
+static char gzButtonImgNameAtCreate[ MAX_BUTTONS ][ 64 ];
+static bool gfButtonImgReported[ MAX_BUTTONS ];
 static bool ButtonImgTraceOn()
 {
 	static const bool on = getenv( "JA2_TRACE_BUTTONIMG" ) != NULL;
@@ -57,6 +61,27 @@ static void ButtonImgLog( const char *what, INT32 slot )
 		snprintf( callers + l, sizeof( callers ) - l, "%s%s", i > 2 ? " < " : "", name );
 	}
 	fprintf( stderr, "JA2 button image: %s slot %d (%s), called from %s\n", what, slot, gzButtonPicName[ slot ], callers );
+}
+static void ButtonImgNoteCreated( GUI_BUTTON *b )
+{
+	if ( b && b->IDNum >= 0 && b->IDNum < MAX_BUTTONS && b->ImageNum < MAX_BUTTON_PICS )
+	{
+		guiButtonImgGenAtCreate[ b->IDNum ] = guiButtonPicGen[ b->ImageNum ];
+		snprintf( gzButtonImgNameAtCreate[ b->IDNum ], sizeof( gzButtonImgNameAtCreate[ b->IDNum ] ), "%s", gzButtonPicName[ b->ImageNum ] );
+		gfButtonImgReported[ b->IDNum ] = false;
+	}
+}
+static void ButtonImgCheckDraw( GUI_BUTTON *b )
+{
+	if ( !b || b->IDNum < 0 || b->IDNum >= MAX_BUTTONS || b->ImageNum >= MAX_BUTTON_PICS || gfButtonImgReported[ b->IDNum ] )
+		return;
+	if ( guiButtonPicGen[ b->ImageNum ] != guiButtonImgGenAtCreate[ b->IDNum ] )
+	{
+		gfButtonImgReported[ b->IDNum ] = true;
+		char what[ 160 ];
+		snprintf( what, sizeof( what ), "WARNING: button %d drawn with a reloaded image (was %s), now", b->IDNum, gzButtonImgNameAtCreate[ b->IDNum ] );
+		ButtonImgLog( what, (INT32)b->ImageNum );
+	}
 }
 void MarkButtonImagePermanent( INT32 Index )
 {
@@ -267,6 +292,7 @@ INT32 LoadButtonImage(const STR8 filename, INT32 Grayed, INT32 OffNormal, INT32 
 	ButtonPictures[UseSlot].fFlags = GUI_BTN_NONE;
 #ifdef JA2_MACOS
 	snprintf( gzButtonPicName[ UseSlot ], sizeof( gzButtonPicName[ UseSlot ] ), "%s", filename ); // trace (JA2 macOS port)
+	++guiButtonPicGen[ UseSlot ];
 	if ( ButtonImgTraceOn() ) ButtonImgLog( "load", UseSlot );
 #endif
 
@@ -394,6 +420,7 @@ INT32 UseLoadedButtonImage(INT32 LoadedImg, INT32 Grayed, INT32 OffNormal, INT32
 	ButtonPictures[UseSlot].fFlags = GUI_BTN_DUPLICATE_VOBJ;
 #ifdef JA2_MACOS
 	snprintf( gzButtonPicName[ UseSlot ], sizeof( gzButtonPicName[ UseSlot ] ), "copy of %d: %s", LoadedImg, gzButtonPicName[ LoadedImg ] ); // trace (JA2 macOS port)
+	++guiButtonPicGen[ UseSlot ];
 	if ( ButtonImgTraceOn() ) ButtonImgLog( "load", UseSlot );
 #endif
 
@@ -520,6 +547,7 @@ INT32 UseVObjAsButtonImage(HVOBJECT hVObject, INT32 Grayed, INT32 OffNormal, INT
 	ButtonPictures[UseSlot].fFlags = GUI_BTN_EXTERNAL_VOBJ;
 #ifdef JA2_MACOS
 	snprintf( gzButtonPicName[ UseSlot ], sizeof( gzButtonPicName[ UseSlot ] ), "external vobject" ); // trace (JA2 macOS port)
+	++guiButtonPicGen[ UseSlot ];
 	if ( ButtonImgTraceOn() ) ButtonImgLog( "load", UseSlot );
 #endif
 
@@ -638,17 +666,6 @@ void UnloadButtonImage(INT32 Index)
 	if ( gfButtonPicPermanent[ Index ] && !gfShuttingDownButtonImages )
 		ButtonImgLog( "WARNING: freeing a permanent image (stale slot number?),", Index );
 	gfButtonPicPermanent[ Index ] = false;
-	for ( INT32 iBtn = 0; iBtn < MAX_BUTTONS; ++iBtn )
-	{
-		GUI_BUTTON *pBtn = ButtonList[ iBtn ];
-		if ( pBtn && pBtn != gpButtonBeingRemoved && !( pBtn->uiFlags & ( BUTTON_GENERIC | BUTTON_HOT_SPOT ) ) && pBtn->ImageNum == (UINT32)Index )
-		{
-			char what[ 64 ];
-			snprintf( what, sizeof( what ), "WARNING: freeing, still used by button %d,", iBtn );
-			ButtonImgLog( what, Index );
-			break;
-		}
-	}
 	// END trace (JA2 macOS port)
 #endif
 	// If this is a duplicated button image, then don't trash the vobject
@@ -1368,13 +1385,7 @@ void RemoveButton(INT32 iButtonID)
 		//and it is handled internally.	We delete it here.	This provides the advantage of less
 		//micromanagement, but with the disadvantage of wasting more memory if you have lots of
 		//buttons using the same graphics.
-#ifdef JA2_MACOS
-		gpButtonBeingRemoved = b; // trace (JA2 macOS port)
-#endif
 		UnloadButtonImage( b->ImageNum );
-#ifdef JA2_MACOS
-		gpButtonBeingRemoved = NULL;
-#endif
 	}
 
 	// ...kill it!!!
@@ -1713,6 +1724,9 @@ INT32 CreateIconButton(INT16 Icon,INT16 IconIndex,INT16 GenImg,INT16 xloc,INT16 
 	AssertFailIfIdenticalButtonAttributesFound( b );
 	#endif
 	ButtonList[ButtonNum]=b;
+#ifdef JA2_MACOS
+	ButtonImgNoteCreated( b ); // trace (JA2 macOS port)
+#endif
 
 	SpecifyButtonSoundScheme( b->IDNum, BUTTON_SOUND_SCHEME_GENERIC );
 
@@ -1849,6 +1863,9 @@ INT32 CreateTextButton(STR16 string, UINT32 uiFont, INT16 sForeColor, INT16 sSha
 	AssertFailIfIdenticalButtonAttributesFound( b );
 	#endif
 	ButtonList[ButtonNum]=b;
+#ifdef JA2_MACOS
+	ButtonImgNoteCreated( b ); // trace (JA2 macOS port)
+#endif
 
 	SpecifyButtonSoundScheme( b->IDNum, BUTTON_SOUND_SCHEME_GENERIC );
 
@@ -1944,6 +1961,9 @@ INT32 CreateHotSpot(INT16 xloc, INT16 yloc, INT16 Width, INT16 Height,INT16 Prio
 	AssertFailIfIdenticalButtonAttributesFound( b );
 	#endif
 	ButtonList[ButtonNum]=b;
+#ifdef JA2_MACOS
+	ButtonImgNoteCreated( b ); // trace (JA2 macOS port)
+#endif
 
 	SpecifyButtonSoundScheme( b->IDNum, BUTTON_SOUND_SCHEME_GENERIC );
 
@@ -2107,6 +2127,9 @@ INT32 QuickCreateButton(UINT32 Image,INT16 xloc,INT16 yloc,INT32 Type,INT16 Prio
 	AssertFailIfIdenticalButtonAttributesFound( b );
 	#endif
 	ButtonList[ButtonNum]=b;
+#ifdef JA2_MACOS
+	ButtonImgNoteCreated( b ); // trace (JA2 macOS port)
+#endif
 
 	SpecifyButtonSoundScheme( b->IDNum, BUTTON_SOUND_SCHEME_GENERIC );
 
@@ -2294,6 +2317,9 @@ INT32 CreateIconAndTextButton( INT32 Image, const STR16 string, UINT32 uiFont,
 	AssertFailIfIdenticalButtonAttributesFound( b );
 	#endif
 	ButtonList[iButtonID]=b;
+#ifdef JA2_MACOS
+	ButtonImgNoteCreated( b ); // trace (JA2 macOS port)
+#endif
 
 	SpecifyButtonSoundScheme( b->IDNum, BUTTON_SOUND_SCHEME_GENERIC );
 
@@ -3159,6 +3185,9 @@ void DrawButtonFromPtr(GUI_BUTTON *b)
 //
 void DrawQuickButton(GUI_BUTTON *b)
 {
+#ifdef JA2_MACOS
+	ButtonImgCheckDraw( b ); // trace (JA2 macOS port)
+#endif
 	INT32 UseImage;
 	UseImage=0;
 	// Is button Enabled, or diabled but no "Grayed" image associated with this QuickButton?
@@ -3303,6 +3332,9 @@ void DrawCheckBoxButtonOff( INT32 iButtonID )
 
 void DrawCheckBoxButton( GUI_BUTTON *b )
 {
+#ifdef JA2_MACOS
+	ButtonImgCheckDraw( b ); // trace (JA2 macOS port)
+#endif
 	INT32 UseImage;
 
 	UseImage=0;
