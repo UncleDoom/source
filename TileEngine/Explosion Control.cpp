@@ -5044,7 +5044,11 @@ BOOLEAN SaveExplosionTableToSaveGameFile( HWFILE hFile )
 
 
 	//Write the number of explosion queues
-	FileWrite( hFile, &gubElementsOnExplosionQueue, sizeof( UINT32 ), &uiNumBytesWritten );
+	// BEGIN fix (JA2 macOS port): the count is a UINT8 but is saved as 4 bytes; save it through a UINT32 rather than
+	// reading 3 bytes past the variable (same file format: the count, little-endian)
+	UINT32 uiElementsOnExplosionQueue = gubElementsOnExplosionQueue;
+	FileWrite( hFile, &uiElementsOnExplosionQueue, sizeof( UINT32 ), &uiNumBytesWritten );
+	// END fix (JA2 macOS port)
 	if( uiNumBytesWritten != sizeof( UINT32 ) )
 	{
 		FileClose( hFile );
@@ -5121,7 +5125,12 @@ BOOLEAN LoadExplosionTableFromSavedGame(CHAR8** ppBuffer)
 	memset(gExplosionQueue, 0, sizeof(ExplosionQueueElement) * MAX_BOMB_QUEUE);
 
 	//Read the number of explosions queue's
-	LoadDataFromBuffer(&gubElementsOnExplosionQueue, *ppBuffer, sizeof(UINT32), "Explosion queue size");
+	// BEGIN fix (JA2 macOS port): the count is a UINT8 but is saved as 4 bytes; loading 4 bytes straight into it
+	// overwrote the next globals (gfExplosionQueueActive, gfExplosionQueueMayHaveChangedSight)
+	UINT32 uiElementsOnExplosionQueue = 0;
+	LoadDataFromBuffer(&uiElementsOnExplosionQueue, *ppBuffer, sizeof(UINT32), "Explosion queue size");
+	gubElementsOnExplosionQueue = (UINT8)__min( uiElementsOnExplosionQueue, (UINT32)MAX_BOMB_QUEUE );
+	// END fix (JA2 macOS port)
 
 
 	//loop through read all the active explosions fro the file
