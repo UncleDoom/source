@@ -1,6 +1,7 @@
 if(APPLE)
 set(sgpPlatformSrc
   "${CMAKE_CURRENT_SOURCE_DIR}/platform_sdl/clipboard.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/platform_sdl/crash_handler.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/platform_sdl/files.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/platform_sdl/input.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/platform_sdl/memory.cpp"
