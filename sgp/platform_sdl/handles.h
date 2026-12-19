@@ -8,48 +8,48 @@
 #include <dirent.h>
 
 namespace platform_sdl {
-enum HKind
+enum HandleKind
 {
-	HK_FILE,
-	HK_EVENT,
-	HK_FIND
+	HANDLE_KIND_FILE,
+	HANDLE_KIND_EVENT,
+	HANDLE_KIND_FIND
 };
 
-struct HObj
+struct HandleObject
 {
-	HKind kind;
+	HandleKind kind;
 };
 
-struct HFile : HObj
+struct FileHandle : HandleObject
 {
 	int fd;
 
-	HFile(int f) : fd(f)
+	FileHandle(int f) : fd(f)
 	{
-		kind = HK_FILE;
+		kind = HANDLE_KIND_FILE;
 	}
 };
 
-struct HEvent : HObj
+struct EventHandle : HandleObject
 {
 	std::mutex m;
 	bool set = false;
 	bool manual;
 
-	HEvent(bool man, bool init) : set(init), manual(man)
+	EventHandle(bool man, bool init) : set(init), manual(man)
 	{
-		kind = HK_EVENT;
+		kind = HANDLE_KIND_EVENT;
 	}
 };
 
-struct HFind : HObj
+struct FindHandle : HandleObject
 {
 	DIR *d = nullptr;
 	std::string dir, pat;
 
-	HFind()
+	FindHandle()
 	{
-		kind = HK_FIND;
+		kind = HANDLE_KIND_FIND;
 	}
 };
 }

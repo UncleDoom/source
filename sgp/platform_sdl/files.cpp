@@ -40,7 +40,7 @@ HANDLE CreateFile(const char *path, DWORD access, DWORD, void *, DWORD disp, DWO
 	int fd = open(path, fl, 0644);
 	if (fd < 0)
 		return INVALID_HANDLE_VALUE;
-	return new HFile(fd);
+	return new FileHandle(fd);
 }
 
 static void unixTimeToFileTime(time_t t, FILETIME *ft)
@@ -52,11 +52,11 @@ static void unixTimeToFileTime(time_t t, FILETIME *ft)
 
 BOOL GetFileTime(HANDLE h, FILETIME *c, FILETIME *a, FILETIME *w)
 {
-	auto *o = static_cast<HObj *>(h);
-	if (!o || o->kind != HK_FILE)
+	auto *o = static_cast<HandleObject *>(h);
+	if (!o || o->kind != HANDLE_KIND_FILE)
 		return FALSE;
 	struct stat st;
-	if (fstat(static_cast<HFile *>(o)->fd, &st))
+	if (fstat(static_cast<FileHandle *>(o)->fd, &st))
 		return FALSE;
 	if (c)
 		unixTimeToFileTime(st.st_ctime, c);
@@ -115,7 +115,7 @@ HANDLE FindFirstFile(const char *spec, WIN32_FIND_DATA *fd)
 			c = '/';
 	}
 	size_t sl = s.rfind('/');
-	auto *f = new HFind;
+	auto *f = new FindHandle;
 	f->dir = sl == std::string::npos ? "." : s.substr(0, sl);
 	f->pat = sl == std::string::npos ? s : s.substr(sl + 1);
 	if (f->pat == "*.*")
@@ -136,7 +136,7 @@ HANDLE FindFirstFile(const char *spec, WIN32_FIND_DATA *fd)
 
 BOOL FindNextFile(HANDLE h, WIN32_FIND_DATA *fd)
 {
-	auto *f = static_cast<HFind *>(static_cast<HObj *>(h));
+	auto *f = static_cast<FindHandle *>(static_cast<HandleObject *>(h));
 	while (struct dirent *e = readdir(f->d))
 	{
 		if (fnmatch(f->pat.c_str(), e->d_name, FNM_CASEFOLD))
@@ -151,7 +151,7 @@ BOOL FindNextFile(HANDLE h, WIN32_FIND_DATA *fd)
 
 BOOL FindClose(HANDLE h)
 {
-	auto *f = static_cast<HFind *>(static_cast<HObj *>(h));
+	auto *f = static_cast<FindHandle *>(static_cast<HandleObject *>(h));
 	if (f->d)
 		closedir(f->d);
 	delete f;

@@ -28,14 +28,14 @@ BOOL QueryPerformanceFrequency(LARGE_INTEGER *li)
 // ---------- sync ----------
 HANDLE CreateEvent(void *, BOOL manual, BOOL initial, const char *)
 {
-	return new HEvent(manual, initial);
+	return new EventHandle(manual, initial);
 }
 
 BOOL SetEvent(HANDLE h)
 {
 	if (!h)
 		return FALSE;
-	auto *e = static_cast<HEvent *>(static_cast<HObj *>(h));
+	auto *e = static_cast<EventHandle *>(static_cast<HandleObject *>(h));
 	std::lock_guard<std::mutex> g(e->m);
 	e->set = true;
 	return TRUE;
@@ -45,10 +45,10 @@ DWORD WaitForSingleObject(HANDLE h, DWORD ms)
 {
 	if (!h)
 		return WAIT_FAILED;
-	auto *o = static_cast<HObj *>(h);
-	if (o->kind != HK_EVENT)
+	auto *o = static_cast<HandleObject *>(h);
+	if (o->kind != HANDLE_KIND_EVENT)
 		return WAIT_FAILED;
-	auto *e = static_cast<HEvent *>(o);
+	auto *e = static_cast<EventHandle *>(o);
 	DWORD waited = 0;
 	for (;;)
 	{
@@ -72,17 +72,17 @@ BOOL CloseHandle(HANDLE h)
 {
 	if (!h || h == INVALID_HANDLE_VALUE)
 		return FALSE;
-	auto *o = static_cast<HObj *>(h);
-	if (o->kind == HK_FILE)
+	auto *o = static_cast<HandleObject *>(h);
+	if (o->kind == HANDLE_KIND_FILE)
 	{
-		close(static_cast<HFile *>(o)->fd);
-		delete static_cast<HFile *>(o);
+		close(static_cast<FileHandle *>(o)->fd);
+		delete static_cast<FileHandle *>(o);
 	}
-	else if (o->kind == HK_EVENT)
+	else if (o->kind == HANDLE_KIND_EVENT)
 	{
-		delete static_cast<HEvent *>(o);
+		delete static_cast<EventHandle *>(o);
 	}
-	else if (o->kind == HK_FIND)
+	else if (o->kind == HANDLE_KIND_FIND)
 	{
 		FindClose(h);
 	}
@@ -115,19 +115,19 @@ HANDLE CreateThread(void *, size_t, LPTHREAD_START_ROUTINE fn, LPVOID arg, DWORD
 	if (id)
 		*id = 1;
 	std::thread(fn, arg).detach();
-	return new HEvent(true, false);
+	return new EventHandle(true, false);
 }
 
 // ---------- multimedia timers (thread per timer; TODO: fold into the SDL timer work) ----------
 namespace {
-struct MMTimer
+struct MultimediaTimer
 {
 	std::atomic<bool> run{true};
 	std::thread th;
 };
 
 std::mutex g_mmLock;
-std::vector<MMTimer *> g_mm;
+std::vector<MultimediaTimer *> g_mm;
 }
 
 MMRESULT timeGetDevCaps(TIMECAPS *tc, UINT)
@@ -149,7 +149,7 @@ MMRESULT timeEndPeriod(UINT)
 
 MMRESULT timeSetEvent(UINT delay, UINT, LPTIMECALLBACK cb, DWORD user, UINT)
 {
-	auto *t = new MMTimer;
+	auto *t = new MultimediaTimer;
 	UINT id;
 	{
 		std::lock_guard<std::mutex> g(g_mmLock);
@@ -170,7 +170,7 @@ MMRESULT timeSetEvent(UINT delay, UINT, LPTIMECALLBACK cb, DWORD user, UINT)
 
 MMRESULT timeKillEvent(UINT id)
 {
-	MMTimer *t = nullptr;
+	MultimediaTimer *t = nullptr;
 	{
 		std::lock_guard<std::mutex> g(g_mmLock);
 		if (id >= 1 && id <= g_mm.size())
@@ -192,19 +192,19 @@ MMRESULT timeKillEvent(UINT id)
 // SetTimer without one would post WM_TIMER to run GameLoop on the main thread; the game loop is already driven by the
 // JA2 notify thread (Timer Control.cpp), so that variant stays a no-op.
 namespace {
-struct WinTimer
+struct WindowTimer
 {
 	std::atomic<bool> run{true};
 	std::thread th;
 };
 
 std::mutex g_winTimersLock;
-std::map<UINT_PTR, WinTimer *> g_winTimers;
+std::map<UINT_PTR, WindowTimer *> g_winTimers;
 }
 
 BOOL KillTimer(HWND, UINT_PTR id)
 {
-	WinTimer *t = nullptr;
+	WindowTimer *t = nullptr;
 	{
 		std::lock_guard<std::mutex> g(g_winTimersLock);
 		auto it = g_winTimers.find(id);
@@ -228,7 +228,7 @@ UINT_PTR SetTimer(HWND h, UINT_PTR id, UINT elapse, TIMERPROC proc)
 	if (!proc)
 		return id;
 	KillTimer(h, id);
-	auto *t = new WinTimer;
+	auto *t = new WindowTimer;
 	const UINT ms = elapse ? elapse : 1;
 	t->th = std::thread([t, h, id, ms, proc]()
 	{
