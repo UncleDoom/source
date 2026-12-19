@@ -415,6 +415,17 @@ INT32 PrepareMercPopupBox(	INT32 iBoxId, UINT8 ubBackgroundIndex, UINT8 ubBorder
 	if ( usHeight >= MERC_BACKGROUND_HEIGHT )
 		usHeight = MERC_BACKGROUND_HEIGHT - 1;
 
+	// fix (JA2 macOS port) BEGIN: not every background picture is MERC_BACKGROUND_WIDTH x MERC_BACKGROUND_HEIGHT (one is only 200
+	// pixels tall), and the box is filled from the picture below, so a tall box (e.g. a long mini-event message) read past its end
+	if ( !( pPopUpTextBox->uiFlags & MERC_POPUP_PREPARE_FLAGS_TRANS_BACK ) && GetVideoSurface( &hSrcVSurface, pPopUpTextBox->uiMercTextPopUpBackground ) )
+	{
+		if ( usWidth > hSrcVSurface->usWidth )
+			usWidth = hSrcVSurface->usWidth;
+		if ( usHeight > hSrcVSurface->usHeight )
+			usHeight = hSrcVSurface->usHeight;
+	}
+	// fix (JA2 macOS port) END
+
 	//make sure the area isnt bigger then the background texture
 	if( ( usWidth >= MERC_BACKGROUND_WIDTH ) || usHeight >= MERC_BACKGROUND_HEIGHT)
 	{
