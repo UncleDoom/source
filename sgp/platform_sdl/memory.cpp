@@ -4,15 +4,15 @@
 #include "compat/win_compat.h"
 #include <sys/sysctl.h>
 
-void GlobalMemoryStatus(MEMORYSTATUS *m)
+void GlobalMemoryStatus(MEMORYSTATUS *status)
 {
-	uint64_t mem = 0;
-	size_t len = sizeof mem;
-	sysctlbyname("hw.memsize", &mem, &len, nullptr, 0);
-	memset(m, 0, sizeof *m);
-	m->dwLength = sizeof *m;
-	m->dwTotalPhys = m->dwAvailPhys = (size_t)(mem > 0xFFFFFFFFull ? 0xFFFFFFFFull : mem);
-	m->dwTotalVirtual = m->dwAvailVirtual = m->dwTotalPhys;
+	uint64_t physicalMemoryBytes = 0;
+	size_t valueSize = sizeof physicalMemoryBytes;
+	sysctlbyname("hw.memsize", &physicalMemoryBytes, &valueSize, nullptr, 0);
+	memset(status, 0, sizeof *status);
+	status->dwLength = sizeof *status;
+	status->dwTotalPhys = status->dwAvailPhys = (size_t)(physicalMemoryBytes > 0xFFFFFFFFull ? 0xFFFFFFFFull : physicalMemoryBytes);
+	status->dwTotalVirtual = status->dwAvailVirtual = status->dwTotalPhys;
 }
 
 HANDLE GetProcessHeap()
@@ -20,25 +20,25 @@ HANDLE GetProcessHeap()
 	return (HANDLE)1;
 }
 
-HANDLE HeapAlloc(HANDLE, DWORD flags, size_t n)
+HANDLE HeapAlloc(HANDLE, DWORD flags, size_t size)
 {
-	return (flags & HEAP_ZERO_MEMORY) ? calloc(1, n) : malloc(n);
+	return (flags & HEAP_ZERO_MEMORY) ? calloc(1, size) : malloc(size);
 }
 
-BOOL HeapFree(HANDLE, DWORD, void *p)
+BOOL HeapFree(HANDLE, DWORD, void *memory)
 {
-	free(p);
+	free(memory);
 	return TRUE;
 }
 
-void *VirtualAlloc(void *, size_t n, DWORD, DWORD)
+void *VirtualAlloc(void *, size_t size, DWORD, DWORD)
 {
-	return calloc(1, n);
+	return calloc(1, size);
 }
 
-BOOL VirtualFree(void *p, size_t, DWORD)
+BOOL VirtualFree(void *memory, size_t, DWORD)
 {
-	free(p);
+	free(memory);
 	return TRUE;
 }
 
@@ -53,20 +53,20 @@ BOOL VirtualUnlock(void *, size_t)
 }
 
 // ---------- global memory (the clipboard's data blocks) ----------
-HGLOBAL GlobalAlloc(UINT, size_t n)
+HGLOBAL GlobalAlloc(UINT, size_t size)
 {
-	return calloc(1, n ? n : 1);
+	return calloc(1, size ? size : 1);
 }
 
-HGLOBAL GlobalFree(HGLOBAL h)
+HGLOBAL GlobalFree(HGLOBAL memory)
 {
-	free(h);
+	free(memory);
 	return nullptr;
 }
 
-void *GlobalLock(HGLOBAL h)
+void *GlobalLock(HGLOBAL memory)
 {
-	return h;
+	return memory;
 }
 
 BOOL GlobalUnlock(HGLOBAL)

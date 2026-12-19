@@ -10,10 +10,10 @@ namespace platform_sdl {
 extern SDL_Window *g_window;
 
 // append a message to the main thread's message queue (window.cpp)
-void queueMessage(UINT m, WPARAM w, LPARAM l);
+void queueMessage(UINT messageId, WPARAM wParam, LPARAM lParam);
 
-// run fn on the main thread: now if this is the main thread, else from the next PeekMessage (window.cpp)
-void runOnMainThread(std::function<void()> fn);
+// run call on the main thread: now if this is the main thread, else from the next PeekMessage (window.cpp)
+void runOnMainThread(std::function<void()> call);
 
 // turn pending SDL events into messages and mouse-hook calls (input.cpp)
 void translatePendingSdlEvents();

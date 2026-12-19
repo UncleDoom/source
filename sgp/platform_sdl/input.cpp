@@ -12,13 +12,13 @@ using namespace platform_sdl;
 namespace {
 HOOKPROC g_mouseHook = nullptr;
 
-int virtualKeyFromSdlKey(SDL_Keycode k)
+int virtualKeyFromSdlKey(SDL_Keycode key)
 {
-	if (k >= 'a' && k <= 'z')
-		return k - 32;
-	if (k >= '0' && k <= '9')
-		return k;
-	switch (k)
+	if (key >= 'a' && key <= 'z')
+		return key - 32;
+	if (key >= '0' && key <= '9')
+		return key;
+	switch (key)
 	{
 	case SDLK_BACKSPACE:
 		return VK_BACK;
@@ -127,8 +127,8 @@ int virtualKeyFromSdlKey(SDL_Keycode k)
 	case SDLK_QUOTE:
 		return VK_OEM_7;
 	}
-	if (k >= SDLK_F1 && k <= SDLK_F12)
-		return VK_F1 + (k - SDLK_F1);
+	if (key >= SDLK_F1 && key <= SDLK_F12)
+		return VK_F1 + (key - SDLK_F1);
 	return 0;
 }
 
@@ -136,44 +136,44 @@ int virtualKeyFromSdlKey(SDL_Keycode k)
 // so this, not the OS cursor (window points), is what GetCursorPos must report for the game's coordinates to agree.
 std::atomic<int> g_mouseX{0}, g_mouseY{0};
 
-void processMouseEvent(UINT m, int x, int y, DWORD data)
+void processMouseEvent(UINT messageId, int x, int y, DWORD data)
 {
 	// Keep the position inside the game picture, as a fullscreen Windows game's cursor is. When the picture is letterboxed
 	// (e.g. 16:9 on a 3:2 screen), SDL reports positions in the black bars, such as negative y above the picture, and
 	// the tactical edge scroll tests 'y == 0' for the top edge, so scrolling up only worked on the picture's top row.
-	if (SDL_Renderer *r = g_window ? SDL_GetRenderer(g_window) : nullptr)
+	if (SDL_Renderer *renderer = g_window ? SDL_GetRenderer(g_window) : nullptr)
 	{
-		int lw = 0, lh = 0;
-		SDL_RenderGetLogicalSize(r, &lw, &lh);
-		if (lw > 0 && lh > 0)
+		int logicalWidth = 0, logicalHeight = 0;
+		SDL_RenderGetLogicalSize(renderer, &logicalWidth, &logicalHeight);
+		if (logicalWidth > 0 && logicalHeight > 0)
 		{
-			x = x < 0 ? 0 : (x >= lw ? lw - 1 : x);
-			y = y < 0 ? 0 : (y >= lh ? lh - 1 : y);
+			x = x < 0 ? 0 : (x >= logicalWidth ? logicalWidth - 1 : x);
+			y = y < 0 ? 0 : (y >= logicalHeight ? logicalHeight - 1 : y);
 		}
 	}
 	g_mouseX = x;
 	g_mouseY = y;
 	// Windows hands mouse hooks SCREEN coordinates (input.cpp converts them with ScreenToClient); SDL gives window ones
-	int wx = 0, wy = 0;
+	int windowX = 0, windowY = 0;
 	if (g_window)
-		SDL_GetWindowPosition(g_window, &wx, &wy);
-	MOUSEHOOKSTRUCTEX mh = {};
-	mh.pt.x = x + wx;
-	mh.pt.y = y + wy;
-	mh.hwnd = g_window;
-	mh.mouseData = data;
+		SDL_GetWindowPosition(g_window, &windowX, &windowY);
+	MOUSEHOOKSTRUCTEX hookData = {};
+	hookData.pt.x = x + windowX;
+	hookData.pt.y = y + windowY;
+	hookData.hwnd = g_window;
+	hookData.mouseData = data;
 	if (g_mouseHook)
-		g_mouseHook(0 /*HC_ACTION*/, (WPARAM)m, (LPARAM)&mh);
+		g_mouseHook(0 /*HC_ACTION*/, (WPARAM)messageId, (LPARAM)&hookData);
 }
 }
 
 namespace platform_sdl {
 void translatePendingSdlEvents()
 {
-	SDL_Event e;
-	while (SDL_PollEvent(&e))
+	SDL_Event event;
+	while (SDL_PollEvent(&event))
 	{
-		switch (e.type)
+		switch (event.type)
 		{
 		case SDL_QUIT:
 			queueMessage(WM_CLOSE, 0, 0);
@@ -181,65 +181,65 @@ void translatePendingSdlEvents()
 		case SDL_KEYDOWN:
 		case SDL_KEYUP:
 		{
-			int vk = virtualKeyFromSdlKey(e.key.keysym.sym);
-			if (!vk)
+			int virtualKey = virtualKeyFromSdlKey(event.key.keysym.sym);
+			if (!virtualKey)
 				break;
-			bool alt = (e.key.keysym.mod & KMOD_ALT) != 0;
-			bool down = e.type == SDL_KEYDOWN;
-			LPARAM l = 1 | ((LPARAM)(e.key.keysym.scancode & 0xFF) << 16) | (alt ? (LPARAM)KF_ALTDOWN << 16 : 0) | (down ? 0 : (LPARAM)1 << 31) | ((down && e.key.repeat) ? (LPARAM)1 << 30 : 0);
-			queueMessage(alt ? (down ? WM_SYSKEYDOWN : WM_SYSKEYUP) : (down ? WM_KEYDOWN : WM_KEYUP), (WPARAM)vk, l);
+			bool isAltDown = (event.key.keysym.mod & KMOD_ALT) != 0;
+			bool isKeyDown = event.type == SDL_KEYDOWN;
+			LPARAM keyLParam = 1 | ((LPARAM)(event.key.keysym.scancode & 0xFF) << 16) | (isAltDown ? (LPARAM)KF_ALTDOWN << 16 : 0) | (isKeyDown ? 0 : (LPARAM)1 << 31) | ((isKeyDown && event.key.repeat) ? (LPARAM)1 << 30 : 0);
+			queueMessage(isAltDown ? (isKeyDown ? WM_SYSKEYDOWN : WM_SYSKEYUP) : (isKeyDown ? WM_KEYDOWN : WM_KEYUP), (WPARAM)virtualKey, keyLParam);
 			break;
 		}
 		case SDL_TEXTINPUT:
 		{
-			wchar_t w[64];
-			int n = MultiByteToWideChar(CP_UTF8, 0, e.text.text, -1, w, 64);
-			for (int i = 0; i < n - 1; ++i)
-				queueMessage(WM_CHAR, (WPARAM)w[i], 1);
+			wchar_t wideText[64];
+			int wideLength = MultiByteToWideChar(CP_UTF8, 0, event.text.text, -1, wideText, 64);
+			for (int i = 0; i < wideLength - 1; ++i)
+				queueMessage(WM_CHAR, (WPARAM)wideText[i], 1);
 			break;
 		}
 		case SDL_MOUSEMOTION:
-			processMouseEvent(WM_MOUSEMOVE, e.motion.x, e.motion.y, 0);
+			processMouseEvent(WM_MOUSEMOVE, event.motion.x, event.motion.y, 0);
 			break;
 		case SDL_MOUSEBUTTONDOWN:
 		case SDL_MOUSEBUTTONUP:
 		{
-			bool d = e.type == SDL_MOUSEBUTTONDOWN;
-			UINT m = 0;
-			if (e.button.button == SDL_BUTTON_LEFT)
+			bool isButtonDown = event.type == SDL_MOUSEBUTTONDOWN;
+			UINT messageId = 0;
+			if (event.button.button == SDL_BUTTON_LEFT)
 			{
-				m = d ? WM_LBUTTONDOWN : WM_LBUTTONUP;
+				messageId = isButtonDown ? WM_LBUTTONDOWN : WM_LBUTTONUP;
 			}
-			else if (e.button.button == SDL_BUTTON_RIGHT)
+			else if (event.button.button == SDL_BUTTON_RIGHT)
 			{
-				m = d ? WM_RBUTTONDOWN : WM_RBUTTONUP;
+				messageId = isButtonDown ? WM_RBUTTONDOWN : WM_RBUTTONUP;
 			}
-			else if (e.button.button == SDL_BUTTON_MIDDLE)
+			else if (event.button.button == SDL_BUTTON_MIDDLE)
 			{
-				m = d ? WM_MBUTTONDOWN : WM_MBUTTONUP;
+				messageId = isButtonDown ? WM_MBUTTONDOWN : WM_MBUTTONUP;
 			}
-			else if (e.button.button == SDL_BUTTON_X1 || e.button.button == SDL_BUTTON_X2)
+			else if (event.button.button == SDL_BUTTON_X1 || event.button.button == SDL_BUTTON_X2)
 			{
-				processMouseEvent(d ? WM_XBUTTONDOWN : WM_XBUTTONUP, e.button.x, e.button.y, (DWORD)(e.button.button == SDL_BUTTON_X1 ? XBUTTON1 : XBUTTON2) << 16);
+				processMouseEvent(isButtonDown ? WM_XBUTTONDOWN : WM_XBUTTONUP, event.button.x, event.button.y, (DWORD)(event.button.button == SDL_BUTTON_X1 ? XBUTTON1 : XBUTTON2) << 16);
 				break;
 			}
-			if (m)
-				processMouseEvent(m, e.button.x, e.button.y, 0);
+			if (messageId)
+				processMouseEvent(messageId, event.button.x, event.button.y, 0);
 			break;
 		}
 		case SDL_MOUSEWHEEL:
 		{
 			int x = g_mouseX, y = g_mouseY;
-			processMouseEvent(WM_MOUSEWHEEL, x, y, (DWORD)((int16_t)(e.wheel.y * WHEEL_DELTA)) << 16);
+			processMouseEvent(WM_MOUSEWHEEL, x, y, (DWORD)((int16_t)(event.wheel.y * WHEEL_DELTA)) << 16);
 			break;
 		}
 		case SDL_WINDOWEVENT:
-			if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
+			if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
 			{
 				queueMessage(WM_SETFOCUS, 0, 0);
 				queueMessage(WM_ACTIVATEAPP, 1, 0);
 			}
-			else if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+			else if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
 			{
 				queueMessage(WM_KILLFOCUS, 0, 0);
 				queueMessage(WM_ACTIVATEAPP, 0, 0);
@@ -259,10 +259,10 @@ HKL GetKeyboardLayout(DWORD)
 // Answered from SDL's live keyboard/mouse state. A key counts as the VK that virtualKeyFromSdlKey() gives for it, so these agree
 // with the VKs in WM_KEYDOWN; the left/right modifier VKs and the mouse button VKs are handled explicitly.
 // SDL updates this state in the main thread's event pump; reading it from the game thread is a benign race.
-static bool isVirtualKeyDown(int vk)
+static bool isVirtualKeyDown(int virtualKey)
 {
-	const Uint8 *ks = SDL_GetKeyboardState(nullptr);
-	switch (vk)
+	const Uint8 *keyboardState = SDL_GetKeyboardState(nullptr);
+	switch (virtualKey)
 	{
 	case VK_LBUTTON:
 		return (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON(SDL_BUTTON_LEFT)) != 0;
@@ -275,55 +275,55 @@ static bool isVirtualKeyDown(int vk)
 	case VK_XBUTTON2:
 		return (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON(SDL_BUTTON_X2)) != 0;
 	case VK_LSHIFT:
-		return ks[SDL_SCANCODE_LSHIFT];
+		return keyboardState[SDL_SCANCODE_LSHIFT];
 	case VK_RSHIFT:
-		return ks[SDL_SCANCODE_RSHIFT];
+		return keyboardState[SDL_SCANCODE_RSHIFT];
 	case VK_LCONTROL:
-		return ks[SDL_SCANCODE_LCTRL];
+		return keyboardState[SDL_SCANCODE_LCTRL];
 	case VK_RCONTROL:
-		return ks[SDL_SCANCODE_RCTRL];
+		return keyboardState[SDL_SCANCODE_RCTRL];
 	case VK_LMENU:
-		return ks[SDL_SCANCODE_LALT];
+		return keyboardState[SDL_SCANCODE_LALT];
 	case VK_RMENU:
-		return ks[SDL_SCANCODE_RALT];
+		return keyboardState[SDL_SCANCODE_RALT];
 	}
-	if (vk <= 0)
+	if (virtualKey <= 0)
 		return false;
-	for (int sc = 0; sc < SDL_NUM_SCANCODES; ++sc)
+	for (int scancode = 0; scancode < SDL_NUM_SCANCODES; ++scancode)
 	{
-		if (ks[sc] && virtualKeyFromSdlKey(SDL_GetKeyFromScancode((SDL_Scancode)sc)) == vk)
+		if (keyboardState[scancode] && virtualKeyFromSdlKey(SDL_GetKeyFromScancode((SDL_Scancode)scancode)) == virtualKey)
 			return true;
 	}
 	return false;
 }
 
-static bool isVirtualKeyToggled(int vk)
+static bool isVirtualKeyToggled(int virtualKey)
 {
-	const SDL_Keymod m = SDL_GetModState();
-	return (vk == VK_CAPITAL && (m & KMOD_CAPS)) || (vk == VK_NUMLOCK && (m & KMOD_NUM)) || (vk == VK_SCROLL && (m & KMOD_SCROLL));
+	const SDL_Keymod modifiers = SDL_GetModState();
+	return (virtualKey == VK_CAPITAL && (modifiers & KMOD_CAPS)) || (virtualKey == VK_NUMLOCK && (modifiers & KMOD_NUM)) || (virtualKey == VK_SCROLL && (modifiers & KMOD_SCROLL));
 }
 
-SHORT GetAsyncKeyState(int vk)
+SHORT GetAsyncKeyState(int virtualKey)
 {
-	return isVirtualKeyDown(vk) ? (SHORT)0x8000 : 0;
+	return isVirtualKeyDown(virtualKey) ? (SHORT)0x8000 : 0;
 }
 
-SHORT GetKeyState(int vk)
+SHORT GetKeyState(int virtualKey)
 {
-	return (SHORT)((isVirtualKeyDown(vk) ? 0x8000 : 0) | (isVirtualKeyToggled(vk) ? 1 : 0));
+	return (SHORT)((isVirtualKeyDown(virtualKey) ? 0x8000 : 0) | (isVirtualKeyToggled(virtualKey) ? 1 : 0));
 }
 
 // ---------- mouse hooks ----------
-HHOOK SetWindowsHookEx(int id, HOOKPROC fn, HINSTANCE, DWORD)
+HHOOK SetWindowsHookEx(int hookType, HOOKPROC hookProcedure, HINSTANCE, DWORD)
 {
-	if (id == WH_MOUSE)
-		g_mouseHook = fn;
-	return (HHOOK)fn;
+	if (hookType == WH_MOUSE)
+		g_mouseHook = hookProcedure;
+	return (HHOOK)hookProcedure;
 }
 
-BOOL UnhookWindowsHookEx(HHOOK h)
+BOOL UnhookWindowsHookEx(HHOOK hook)
 {
-	if ((HOOKPROC)h == g_mouseHook)
+	if ((HOOKPROC)hook == g_mouseHook)
 		g_mouseHook = nullptr;
 	return TRUE;
 }
@@ -334,19 +334,19 @@ LRESULT CallNextHookEx(HHOOK, int, WPARAM, LPARAM)
 }
 
 // ---------- cursor ----------
-BOOL GetCursorPos(POINT *p)
+BOOL GetCursorPos(POINT *point)
 {
-	int wx = 0, wy = 0;
+	int windowX = 0, windowY = 0;
 	if (g_window)
-		SDL_GetWindowPosition(g_window, &wx, &wy);
-	p->x = wx + g_mouseX;
-	p->y = wy + g_mouseY;
+		SDL_GetWindowPosition(g_window, &windowX, &windowY);
+	point->x = windowX + g_mouseX;
+	point->y = windowY + g_mouseY;
 	return TRUE;
 }
 
-HCURSOR SetCursor(HCURSOR c)
+HCURSOR SetCursor(HCURSOR cursor)
 {
-	return c;   // the game draws its own software cursor
+	return cursor;   // the game draws its own software cursor
 }
 
 int ShowCursor(BOOL show)
@@ -359,39 +359,39 @@ int ShowCursor(BOOL show)
 	return show;
 }
 
-BOOL ClipCursor(const RECT *r)
+BOOL ClipCursor(const RECT *clipRect)
 {
-	const bool grab = r != nullptr;
+	const bool shouldGrab = clipRect != nullptr;
 	runOnMainThread([=]()
 	{
 		if (g_window)
-			SDL_SetWindowGrab(g_window, grab ? SDL_TRUE : SDL_FALSE);
+			SDL_SetWindowGrab(g_window, shouldGrab ? SDL_TRUE : SDL_FALSE);
 	});
 	return TRUE;
 }
 
-BOOL GetClipCursor(RECT *r)
+BOOL GetClipCursor(RECT *clipRect)
 {
-	return GetClientRect(g_window, r);
+	return GetClientRect(g_window, clipRect);
 }
 
-extern "C++" void ja2_LogicalToWindow(int lx, int ly, int *wx, int *wy);
+extern "C++" void ja2_LogicalToWindow(int logicalX, int logicalY, int *windowX, int *windowY);
 
-BOOL SetCursorPos(int x, int y)
+BOOL SetCursorPos(int screenX, int screenY)
 {
-	int wx = 0, wy = 0;
+	int windowX = 0, windowY = 0;
 	if (g_window)
-		SDL_GetWindowPosition(g_window, &wx, &wy);
-	const int lx = x - wx, ly = y - wy;
-	g_mouseX = lx;
-	g_mouseY = ly;
+		SDL_GetWindowPosition(g_window, &windowX, &windowY);
+	const int logicalX = screenX - windowX, logicalY = screenY - windowY;
+	g_mouseX = logicalX;
+	g_mouseY = logicalY;
 	runOnMainThread([=]()
 	{
 		if (g_window)
 		{
-			int px = 0, py = 0;
-			ja2_LogicalToWindow(lx, ly, &px, &py);
-			SDL_WarpMouseInWindow(g_window, px, py);
+			int windowPixelX = 0, windowPixelY = 0;
+			ja2_LogicalToWindow(logicalX, logicalY, &windowPixelX, &windowPixelY);
+			SDL_WarpMouseInWindow(g_window, windowPixelX, windowPixelY);
 		}
 	});
 	return TRUE;

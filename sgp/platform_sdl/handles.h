@@ -22,9 +22,9 @@ struct HandleObject
 
 struct FileHandle : HandleObject
 {
-	int fd;
+	int fileDescriptor;
 
-	FileHandle(int f) : fd(f)
+	FileHandle(int openedFileDescriptor) : fileDescriptor(openedFileDescriptor)
 	{
 		kind = HANDLE_KIND_FILE;
 	}
@@ -32,20 +32,21 @@ struct FileHandle : HandleObject
 
 struct EventHandle : HandleObject
 {
-	std::mutex m;
-	bool set = false;
-	bool manual;
+	std::mutex mutex;
+	bool isSignaled = false;
+	bool isManualReset;
 
-	EventHandle(bool man, bool init) : set(init), manual(man)
+	EventHandle(bool manualReset, bool initiallySignaled) : isSignaled(initiallySignaled), isManualReset(manualReset)
 	{
 		kind = HANDLE_KIND_EVENT;
 	}
 };
 
+// an open FindFirstFile search: the directory being read and the file name pattern to match
 struct FindHandle : HandleObject
 {
-	DIR *d = nullptr;
-	std::string dir, pat;
+	DIR *directory = nullptr;
+	std::string directoryPath, pattern;
 
 	FindHandle()
 	{

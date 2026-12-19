@@ -10,13 +10,13 @@
 // call binds to this executable's copy (weak-def-coalesce) instead of the dylib's.
 template class std::basic_string<wchar_t>;
 
-BOOL GetVersionEx(OSVERSIONINFO *v)
+BOOL GetVersionEx(OSVERSIONINFO *versionInfo)
 {
-	v->dwMajorVersion = 10;
-	v->dwMinorVersion = 0;
-	v->dwBuildNumber = 0;
-	v->dwPlatformId = VER_PLATFORM_WIN32_NT;
-	v->szCSDVersion[0] = 0;
+	versionInfo->dwMajorVersion = 10;
+	versionInfo->dwMinorVersion = 0;
+	versionInfo->dwBuildNumber = 0;
+	versionInfo->dwPlatformId = VER_PLATFORM_WIN32_NT;
+	versionInfo->szCSDVersion[0] = 0;
 	return TRUE;
 }
 
@@ -25,22 +25,22 @@ BOOL FreeConsole()
 	return TRUE;
 }
 
-int lstrcmpiW(const wchar_t *a, const wchar_t *b)
+int lstrcmpiW(const wchar_t *first, const wchar_t *second)
 {
-	return ja2w_wcsicmp(a, b);
+	return ja2w_wcsicmp(first, second);
 }
 
-DWORD GetModuleFileNameA(HMODULE, char *buf, DWORD n)
+DWORD GetModuleFileNameA(HMODULE, char *buffer, DWORD bufferSize)
 {
-	char *p = SDL_GetBasePath();
-	std::string s = p ? p : "./";
-	if (p)
-		SDL_free(p);
-	s += "JA2";
-	strncpy(buf, s.c_str(), n);
-	if (n)
-		buf[n - 1] = 0;
-	return (DWORD)strlen(buf);
+	char *basePath = SDL_GetBasePath();
+	std::string executablePath = basePath ? basePath : "./";
+	if (basePath)
+		SDL_free(basePath);
+	executablePath += "JA2";
+	strncpy(buffer, executablePath.c_str(), bufferSize);
+	if (bufferSize)
+		buffer[bufferSize - 1] = 0;
+	return (DWORD)strlen(buffer);
 }
 
 HMODULE GetModuleHandleW(const wchar_t *)
@@ -55,25 +55,25 @@ static std::wstring g_commandLine = L"JA2";
 
 void JA2MacSetCommandLine(int argc, char **argv)
 {
-	std::wstring cmd = L"JA2";
+	std::wstring commandLine = L"JA2";
 	for (int i = 1; i < argc; ++i)
 	{
-		std::string a = argv[i];
-		if (a == "--skip-intro")
-			a = "-PLAY_INTRO=0";
-		wchar_t w[1024];
-		const int n = MultiByteToWideChar(CP_UTF8, 0, a.c_str(), -1, w, 1024);
-		if (n <= 0)
+		std::string argument = argv[i];
+		if (argument == "--skip-intro")
+			argument = "-PLAY_INTRO=0";
+		wchar_t wideArgument[1024];
+		const int wideLength = MultiByteToWideChar(CP_UTF8, 0, argument.c_str(), -1, wideArgument, 1024);
+		if (wideLength <= 0)
 			continue;
-		const bool quote = a.find(' ') != std::string::npos;
-		cmd += L' ';
-		if (quote)
-			cmd += L'"';
-		cmd += w;
-		if (quote)
-			cmd += L'"';
+		const bool needsQuotes = argument.find(' ') != std::string::npos;
+		commandLine += L' ';
+		if (needsQuotes)
+			commandLine += L'"';
+		commandLine += wideArgument;
+		if (needsQuotes)
+			commandLine += L'"';
 	}
-	g_commandLine = cmd;
+	g_commandLine = commandLine;
 }
 
 const wchar_t *GetCommandLineW()
@@ -136,15 +136,15 @@ void processCrashTelemetry(const wchar_t *)
 #include <stdlib.h>
 #include <execinfo.h>
 #include <unistd.h>
-static void printBacktraceOnFatalSignal(int sig)
+static void printBacktraceOnFatalSignal(int signalNumber)
 {
 	void *frames[48];
-	int n = backtrace(frames, 48);
-	const char msg[] = "\n*** JA2 fatal signal, backtrace:\n";
-	write(2, msg, sizeof(msg) - 1);
-	backtrace_symbols_fd(frames, n, 2);
-	signal(sig, SIG_DFL);
-	raise(sig);
+	int frameCount = backtrace(frames, 48);
+	const char banner[] = "\n*** JA2 fatal signal, backtrace:\n";
+	write(2, banner, sizeof(banner) - 1);
+	backtrace_symbols_fd(frames, frameCount, 2);
+	signal(signalNumber, SIG_DFL);   // then re-raise, so the default action (crash report, core) still happens
+	raise(signalNumber);
 }
 
 __attribute__((constructor)) static void installFatalSignalHandler()

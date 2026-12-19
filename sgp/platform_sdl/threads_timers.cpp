@@ -13,108 +13,108 @@
 using namespace platform_sdl;
 
 // ---------- time ----------
-BOOL QueryPerformanceCounter(LARGE_INTEGER *li)
+BOOL QueryPerformanceCounter(LARGE_INTEGER *counter)
 {
-	li->QuadPart = (LONGLONG)SDL_GetPerformanceCounter();
+	counter->QuadPart = (LONGLONG)SDL_GetPerformanceCounter();
 	return TRUE;
 }
 
-BOOL QueryPerformanceFrequency(LARGE_INTEGER *li)
+BOOL QueryPerformanceFrequency(LARGE_INTEGER *frequency)
 {
-	li->QuadPart = (LONGLONG)SDL_GetPerformanceFrequency();
+	frequency->QuadPart = (LONGLONG)SDL_GetPerformanceFrequency();
 	return TRUE;
 }
 
 // ---------- sync ----------
-HANDLE CreateEvent(void *, BOOL manual, BOOL initial, const char *)
+HANDLE CreateEvent(void *, BOOL manualReset, BOOL initiallySignaled, const char *)
 {
-	return new EventHandle(manual, initial);
+	return new EventHandle(manualReset, initiallySignaled);
 }
 
-BOOL SetEvent(HANDLE h)
+BOOL SetEvent(HANDLE handle)
 {
-	if (!h)
+	if (!handle)
 		return FALSE;
-	auto *e = static_cast<EventHandle *>(static_cast<HandleObject *>(h));
-	std::lock_guard<std::mutex> g(e->m);
-	e->set = true;
+	auto *event = static_cast<EventHandle *>(static_cast<HandleObject *>(handle));
+	std::lock_guard<std::mutex> lock(event->mutex);
+	event->isSignaled = true;
 	return TRUE;
 }
 
-DWORD WaitForSingleObject(HANDLE h, DWORD ms)
+DWORD WaitForSingleObject(HANDLE handle, DWORD timeoutMilliseconds)
 {
-	if (!h)
+	if (!handle)
 		return WAIT_FAILED;
-	auto *o = static_cast<HandleObject *>(h);
-	if (o->kind != HANDLE_KIND_EVENT)
+	auto *object = static_cast<HandleObject *>(handle);
+	if (object->kind != HANDLE_KIND_EVENT)
 		return WAIT_FAILED;
-	auto *e = static_cast<EventHandle *>(o);
-	DWORD waited = 0;
+	auto *event = static_cast<EventHandle *>(object);
+	DWORD waitedMilliseconds = 0;
 	for (;;)
 	{
 		{
-			std::lock_guard<std::mutex> g(e->m);
-			if (e->set)
+			std::lock_guard<std::mutex> lock(event->mutex);
+			if (event->isSignaled)
 			{
-				if (!e->manual)
-					e->set = false;
+				if (!event->isManualReset)
+					event->isSignaled = false;
 				return WAIT_OBJECT_0;
 			}
 		}
-		if (ms != INFINITE && waited >= ms)
+		if (timeoutMilliseconds != INFINITE && waitedMilliseconds >= timeoutMilliseconds)
 			return WAIT_TIMEOUT;
 		usleep(1000);
-		++waited;
+		++waitedMilliseconds;
 	}
 }
 
-BOOL CloseHandle(HANDLE h)
+BOOL CloseHandle(HANDLE handle)
 {
-	if (!h || h == INVALID_HANDLE_VALUE)
+	if (!handle || handle == INVALID_HANDLE_VALUE)
 		return FALSE;
-	auto *o = static_cast<HandleObject *>(h);
-	if (o->kind == HANDLE_KIND_FILE)
+	auto *object = static_cast<HandleObject *>(handle);
+	if (object->kind == HANDLE_KIND_FILE)
 	{
-		close(static_cast<FileHandle *>(o)->fd);
-		delete static_cast<FileHandle *>(o);
+		close(static_cast<FileHandle *>(object)->fileDescriptor);
+		delete static_cast<FileHandle *>(object);
 	}
-	else if (o->kind == HANDLE_KIND_EVENT)
+	else if (object->kind == HANDLE_KIND_EVENT)
 	{
-		delete static_cast<EventHandle *>(o);
+		delete static_cast<EventHandle *>(object);
 	}
-	else if (o->kind == HANDLE_KIND_FIND)
+	else if (object->kind == HANDLE_KIND_FIND)
 	{
-		FindClose(h);
+		FindClose(handle);
 	}
 	return TRUE;
 }
 
-void InitializeCriticalSection(CRITICAL_SECTION *cs)
+void InitializeCriticalSection(CRITICAL_SECTION *criticalSection)
 {
-	cs->impl = new std::recursive_mutex;
+	criticalSection->impl = new std::recursive_mutex;
 }
 
-void DeleteCriticalSection(CRITICAL_SECTION *cs)
+void DeleteCriticalSection(CRITICAL_SECTION *criticalSection)
 {
-	delete static_cast<std::recursive_mutex *>(cs->impl);
-	cs->impl = nullptr;
+	delete static_cast<std::recursive_mutex *>(criticalSection->impl);
+	criticalSection->impl = nullptr;
 }
 
-void EnterCriticalSection(CRITICAL_SECTION *cs)
+void EnterCriticalSection(CRITICAL_SECTION *criticalSection)
 {
-	static_cast<std::recursive_mutex *>(cs->impl)->lock();
+	static_cast<std::recursive_mutex *>(criticalSection->impl)->lock();
 }
 
-void LeaveCriticalSection(CRITICAL_SECTION *cs)
+void LeaveCriticalSection(CRITICAL_SECTION *criticalSection)
 {
-	static_cast<std::recursive_mutex *>(cs->impl)->unlock();
+	static_cast<std::recursive_mutex *>(criticalSection->impl)->unlock();
 }
 
-HANDLE CreateThread(void *, size_t, LPTHREAD_START_ROUTINE fn, LPVOID arg, DWORD, DWORD *id)
+HANDLE CreateThread(void *, size_t, LPTHREAD_START_ROUTINE threadFunction, LPVOID argument, DWORD, DWORD *threadId)
 {
-	if (id)
-		*id = 1;
-	std::thread(fn, arg).detach();
+	if (threadId)
+		*threadId = 1;
+	std::thread(threadFunction, argument).detach();
 	return new EventHandle(true, false);
 }
 
@@ -122,18 +122,18 @@ HANDLE CreateThread(void *, size_t, LPTHREAD_START_ROUTINE fn, LPVOID arg, DWORD
 namespace {
 struct MultimediaTimer
 {
-	std::atomic<bool> run{true};
-	std::thread th;
+	std::atomic<bool> isRunning{true};
+	std::thread thread;
 };
 
-std::mutex g_mmLock;
-std::vector<MultimediaTimer *> g_mm;
+std::mutex g_multimediaTimersLock;
+std::vector<MultimediaTimer *> g_multimediaTimers;   // timer id N is at index N - 1
 }
 
-MMRESULT timeGetDevCaps(TIMECAPS *tc, UINT)
+MMRESULT timeGetDevCaps(TIMECAPS *capabilities, UINT)
 {
-	tc->wPeriodMin = 1;
-	tc->wPeriodMax = 1000;
+	capabilities->wPeriodMin = 1;
+	capabilities->wPeriodMax = 1000;
 	return 0;
 }
 
@@ -147,43 +147,43 @@ MMRESULT timeEndPeriod(UINT)
 	return 0;
 }
 
-MMRESULT timeSetEvent(UINT delay, UINT, LPTIMECALLBACK cb, DWORD user, UINT)
+MMRESULT timeSetEvent(UINT delayMilliseconds, UINT, LPTIMECALLBACK callback, DWORD userData, UINT)
 {
-	auto *t = new MultimediaTimer;
-	UINT id;
+	auto *timer = new MultimediaTimer;
+	UINT timerId;
 	{
-		std::lock_guard<std::mutex> g(g_mmLock);
-		g_mm.push_back(t);
-		id = (UINT)g_mm.size();
+		std::lock_guard<std::mutex> lock(g_multimediaTimersLock);
+		g_multimediaTimers.push_back(timer);
+		timerId = (UINT)g_multimediaTimers.size();
 	}
-	t->th = std::thread([t, delay, cb, user, id]()
+	timer->thread = std::thread([timer, delayMilliseconds, callback, userData, timerId]()
 	{
-		while (t->run)
+		while (timer->isRunning)
 		{
-			usleep(delay * 1000);
-			if (t->run)
-				cb(id, 0, user, 0, 0);
+			usleep(delayMilliseconds * 1000);
+			if (timer->isRunning)
+				callback(timerId, 0, userData, 0, 0);
 		}
 	});
-	return id;
+	return timerId;
 }
 
-MMRESULT timeKillEvent(UINT id)
+MMRESULT timeKillEvent(UINT timerId)
 {
-	MultimediaTimer *t = nullptr;
+	MultimediaTimer *timer = nullptr;
 	{
-		std::lock_guard<std::mutex> g(g_mmLock);
-		if (id >= 1 && id <= g_mm.size())
+		std::lock_guard<std::mutex> lock(g_multimediaTimersLock);
+		if (timerId >= 1 && timerId <= g_multimediaTimers.size())
 		{
-			t = g_mm[id - 1];
-			g_mm[id - 1] = nullptr;
+			timer = g_multimediaTimers[timerId - 1];
+			g_multimediaTimers[timerId - 1] = nullptr;
 		}
 	}
-	if (t)
+	if (timer)
 	{
-		t->run = false;
-		t->th.join();
-		delete t;
+		timer->isRunning = false;
+		timer->thread.join();
+		delete timer;
 	}
 	return 0;
 }
@@ -194,53 +194,53 @@ MMRESULT timeKillEvent(UINT id)
 namespace {
 struct WindowTimer
 {
-	std::atomic<bool> run{true};
-	std::thread th;
+	std::atomic<bool> isRunning{true};
+	std::thread thread;
 };
 
-std::mutex g_winTimersLock;
-std::map<UINT_PTR, WindowTimer *> g_winTimers;
+std::mutex g_windowTimersLock;
+std::map<UINT_PTR, WindowTimer *> g_windowTimers;
 }
 
-BOOL KillTimer(HWND, UINT_PTR id)
+BOOL KillTimer(HWND, UINT_PTR timerId)
 {
-	WindowTimer *t = nullptr;
+	WindowTimer *timer = nullptr;
 	{
-		std::lock_guard<std::mutex> g(g_winTimersLock);
-		auto it = g_winTimers.find(id);
-		if (it != g_winTimers.end())
+		std::lock_guard<std::mutex> lock(g_windowTimersLock);
+		auto found = g_windowTimers.find(timerId);
+		if (found != g_windowTimers.end())
 		{
-			t = it->second;
-			g_winTimers.erase(it);
+			timer = found->second;
+			g_windowTimers.erase(found);
 		}
 	}
-	if (t)
+	if (timer)
 	{
-		t->run = false;
-		t->th.join();
-		delete t;
+		timer->isRunning = false;
+		timer->thread.join();
+		delete timer;
 	}
 	return TRUE;
 }
 
-UINT_PTR SetTimer(HWND h, UINT_PTR id, UINT elapse, TIMERPROC proc)
+UINT_PTR SetTimer(HWND window, UINT_PTR timerId, UINT intervalMilliseconds, TIMERPROC timerProcedure)
 {
-	if (!proc)
-		return id;
-	KillTimer(h, id);
-	auto *t = new WindowTimer;
-	const UINT ms = elapse ? elapse : 1;
-	t->th = std::thread([t, h, id, ms, proc]()
+	if (!timerProcedure)
+		return timerId;
+	KillTimer(window, timerId);
+	auto *timer = new WindowTimer;
+	const UINT sleepMilliseconds = intervalMilliseconds ? intervalMilliseconds : 1;
+	timer->thread = std::thread([timer, window, timerId, sleepMilliseconds, timerProcedure]()
 	{
-		while (t->run)
+		while (timer->isRunning)
 		{
-			proc(h, WM_TIMER, id, GetTickCount());
-			usleep(ms * 1000);
+			timerProcedure(window, WM_TIMER, timerId, GetTickCount());
+			usleep(sleepMilliseconds * 1000);
 		}
 	});
-	std::lock_guard<std::mutex> g(g_winTimersLock);
-	g_winTimers[id] = t;
-	return id;
+	std::lock_guard<std::mutex> lock(g_windowTimersLock);
+	g_windowTimers[timerId] = timer;
+	return timerId;
 }
 
 DWORD GetCurrentThreadId()
@@ -248,30 +248,30 @@ DWORD GetCurrentThreadId()
 	return (DWORD)SDL_ThreadID();
 }
 
-BOOL TryEnterCriticalSection(CRITICAL_SECTION *cs)
+BOOL TryEnterCriticalSection(CRITICAL_SECTION *criticalSection)
 {
-	return static_cast<std::recursive_mutex *>(cs->impl)->try_lock();
+	return static_cast<std::recursive_mutex *>(criticalSection->impl)->try_lock();
 }
 
-DWORD WaitForMultipleObjects(DWORD n, const HANDLE *h, BOOL all, DWORD ms)
+DWORD WaitForMultipleObjects(DWORD handleCount, const HANDLE *handles, BOOL waitForAll, DWORD timeoutMilliseconds)
 {
-	DWORD waited = 0;
+	DWORD waitedMilliseconds = 0;
 	for (;;)
 	{
-		for (DWORD i = 0; i < n; ++i)
+		for (DWORD i = 0; i < handleCount; ++i)
 		{
-			if (WaitForSingleObject(h[i], 0) == WAIT_OBJECT_0)
+			if (WaitForSingleObject(handles[i], 0) == WAIT_OBJECT_0)
 				return WAIT_OBJECT_0 + i;
 		}
-		if (ms != INFINITE && waited >= ms)
+		if (timeoutMilliseconds != INFINITE && waitedMilliseconds >= timeoutMilliseconds)
 			return WAIT_TIMEOUT;
 		usleep(1000);
-		++waited;
+		++waitedMilliseconds;
 	}
 }
 
-DWORD WaitForMultipleObjectsEx(DWORD n, const HANDLE *h, BOOL all, DWORD ms, BOOL)
+DWORD WaitForMultipleObjectsEx(DWORD handleCount, const HANDLE *handles, BOOL waitForAll, DWORD timeoutMilliseconds, BOOL)
 {
-	return WaitForMultipleObjects(n, h, all, ms);
+	return WaitForMultipleObjects(handleCount, handles, waitForAll, timeoutMilliseconds);
 }
 #endif

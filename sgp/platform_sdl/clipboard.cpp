@@ -27,39 +27,40 @@ BOOL IsClipboardFormatAvailable(UINT)
 
 HANDLE GetClipboardData(UINT)
 {
-	char *t = SDL_GetClipboardText();
-	if (!t)
+	char *utf8Text = SDL_GetClipboardText();
+	if (!utf8Text)
 		return nullptr;
-	size_t n = strlen(t);
-	wchar_t *w = (wchar_t *)calloc(n + 1, sizeof(wchar_t));
-	MultiByteToWideChar(CP_UTF8, 0, t, (int)n, w, (int)n);
-	SDL_free(t);
-	return w;   // leaked per call; TODO
+	size_t length = strlen(utf8Text);
+	wchar_t *wideText = (wchar_t *)calloc(length + 1, sizeof(wchar_t));
+	MultiByteToWideChar(CP_UTF8, 0, utf8Text, (int)length, wideText, (int)length);
+	SDL_free(utf8Text);
+	return wideText;   // leaked per call; TODO
 }
 
-HANDLE SetClipboardData(UINT, HANDLE h)
+// data is a NUL-terminated UTF-16 string; it is handed to SDL as UTF-8
+HANDLE SetClipboardData(UINT, HANDLE data)
 {
-	const wchar_t *w = (const wchar_t *)h;
-	std::string u;
-	for (; *w; ++w)
+	const wchar_t *character = (const wchar_t *)data;
+	std::string utf8Text;
+	for (; *character; ++character)
 	{
-		if (*w < 0x80)
+		if (*character < 0x80)
 		{
-			u += (char)*w;
+			utf8Text += (char)*character;
 		}
-		else if (*w < 0x800)
+		else if (*character < 0x800)
 		{
-			u += (char)(0xC0 | (*w >> 6));
-			u += (char)(0x80 | (*w & 0x3F));
+			utf8Text += (char)(0xC0 | (*character >> 6));
+			utf8Text += (char)(0x80 | (*character & 0x3F));
 		}
 		else
 		{
-			u += (char)(0xE0 | (*w >> 12));
-			u += (char)(0x80 | ((*w >> 6) & 0x3F));
-			u += (char)(0x80 | (*w & 0x3F));
+			utf8Text += (char)(0xE0 | (*character >> 12));
+			utf8Text += (char)(0x80 | ((*character >> 6) & 0x3F));
+			utf8Text += (char)(0x80 | (*character & 0x3F));
 		}
 	}
-	SDL_SetClipboardText(u.c_str());
-	return h;
+	SDL_SetClipboardText(utf8Text.c_str());
+	return data;
 }
 #endif
