@@ -46,6 +46,9 @@ if(APPLE)
   add_compile_options(-fshort-wchar -include "${CMAKE_SOURCE_DIR}/compat/wchar_compat.h"
                       -fms-extensions -fdelayed-template-parsing -fno-omit-frame-pointer
                       -Wno-everything -fno-delete-null-pointer-checks)
+  # Line tables in optimised builds too, so the crash handler (sgp/platform_sdl/crash_handler.cpp) can print file:line.
+  # They don't change the generated code.
+  add_compile_options("$<$<CONFIG:Release,MinSizeRel>:-gline-tables-only>")
 else()
 # keep frame pointers in both MSVC and clang-cl
 add_compile_options(/Oy-)
