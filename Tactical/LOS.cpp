@@ -7784,6 +7784,7 @@ void MoveBullet( INT32 iBullet )
 							// Flugente: a riot shield would cover the entire front of a tile. We thus cannot check whether the person would be hit, as the bullet might miss a soldier
 							// Instead, we check whether the structure is indeed a person, whether that person has a riot shield equipped, and whether that shield faces the bullet before it would hit the soldier
 							if ( pStructure
+								&& gpLocalStructure[ iStructureLoop ] == pStructure // fix (JA2 macOS port): a cleared entry means the structure may have been freed above (window broken, soldier re-animated after a hit)
 								&& lastriotshieldholder != pStructure->usStructureID
 								&& pStructure->fFlags & STRUCTURE_PERSON
 								&& pStructure->usStructureID < TOTAL_SOLDIERS )
