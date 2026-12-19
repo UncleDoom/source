@@ -1351,6 +1351,25 @@ BOOLEAN BlitBufferToBuffer(UINT32 uiSrcBuffer, UINT32 uiDestBuffer, UINT16 usSrc
 	UINT8	*pDestBuf, *pSrcBuf;
 	BOOLEAN fRetVal;
 
+	// BEGIN fix (JA2 macOS port): clip the rectangle to both surfaces. Auto Resolve copies the whole screen as
+	// (xResOffset, 0, SCREEN_WIDTH, SCREEN_HEIGHT), which ran xResOffset pixels past the right edge of every row and
+	// off the end of the buffer on the last one.
+	{
+		UINT16 usSrcW, usSrcH, usDstW, usDstH;
+		UINT8 ubDepth;
+		if ( GetVideoSurfaceDescription( uiSrcBuffer, &usSrcW, &usSrcH, &ubDepth ) && GetVideoSurfaceDescription( uiDestBuffer, &usDstW, &usDstH, &ubDepth ) )
+		{
+			const UINT32 uiMaxW = __min( usSrcW, usDstW ), uiMaxH = __min( usSrcH, usDstH );
+			if ( usSrcX >= uiMaxW || usSrcY >= uiMaxH )
+				return( TRUE );
+			if ( (UINT32)usSrcX + usWidth > uiMaxW )
+				usWidth = (UINT16)( uiMaxW - usSrcX );
+			if ( (UINT32)usSrcY + usHeight > uiMaxH )
+				usHeight = (UINT16)( uiMaxH - usSrcY );
+		}
+	}
+	// END fix (JA2 macOS port)
+
 	pDestBuf = LockVideoSurface(uiDestBuffer, &uiDestPitchBYTES);
 	pSrcBuf = LockVideoSurface(uiSrcBuffer, &uiSrcPitchBYTES);
 
