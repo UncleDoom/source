@@ -1,0 +1,159 @@
+// Process-level pieces: the command line, module path and OS version, the remaining small Win32 calls, the 2-byte
+// std::wstring instantiation, the crash-report stubs, and a backtrace on fatal signals.
+// Declarations live in compat/win_compat.h.
+#ifdef JA2_MACOS
+#include "compat/win_compat.h"
+#include <SDL.h>
+#include <string>
+
+// libc++.dylib ships basic_string<wchar_t> compiled for 4-byte wchar_t. Instantiate it here (2-byte, -fshort-wchar) so every
+// call binds to this executable's copy (weak-def-coalesce) instead of the dylib's.
+template class std::basic_string<wchar_t>;
+
+BOOL GetVersionEx(OSVERSIONINFO *v)
+{
+	v->dwMajorVersion = 10;
+	v->dwMinorVersion = 0;
+	v->dwBuildNumber = 0;
+	v->dwPlatformId = VER_PLATFORM_WIN32_NT;
+	v->szCSDVersion[0] = 0;
+	return TRUE;
+}
+
+BOOL FreeConsole()
+{
+	return TRUE;
+}
+
+int lstrcmpiW(const wchar_t *a, const wchar_t *b)
+{
+	return ja2w_wcsicmp(a, b);
+}
+
+DWORD GetModuleFileNameA(HMODULE, char *buf, DWORD n)
+{
+	char *p = SDL_GetBasePath();
+	std::string s = p ? p : "./";
+	if (p)
+		SDL_free(p);
+	s += "JA2";
+	strncpy(buf, s.c_str(), n);
+	if (n)
+		buf[n - 1] = 0;
+	return (DWORD)strlen(buf);
+}
+
+HMODULE GetModuleHandleW(const wchar_t *)
+{
+	return (HMODULE)1;
+}
+
+// The command line as Windows would give it: arguments joined with spaces, quoted when they contain a space. main()
+// stores it; "-KEY=value" arguments then override the [Ja2 Settings] in Ja2.ini (sgp.cpp, PopulateSectionFromCommandLine).
+// "--skip-intro" is a shorthand for "-PLAY_INTRO=0" (no logo and intro videos).
+static std::wstring g_commandLine = L"JA2";
+
+void JA2MacSetCommandLine(int argc, char **argv)
+{
+	std::wstring cmd = L"JA2";
+	for (int i = 1; i < argc; ++i)
+	{
+		std::string a = argv[i];
+		if (a == "--skip-intro")
+			a = "-PLAY_INTRO=0";
+		wchar_t w[1024];
+		const int n = MultiByteToWideChar(CP_UTF8, 0, a.c_str(), -1, w, 1024);
+		if (n <= 0)
+			continue;
+		const bool quote = a.find(' ') != std::string::npos;
+		cmd += L' ';
+		if (quote)
+			cmd += L'"';
+		cmd += w;
+		if (quote)
+			cmd += L'"';
+	}
+	g_commandLine = cmd;
+}
+
+const wchar_t *GetCommandLineW()
+{
+	return g_commandLine.c_str();
+}
+
+HINSTANCE ShellExecuteA(HWND, const char *, const char *, const char *, const char *, int)
+{
+	return nullptr;
+}
+
+void *AddVectoredExceptionHandler(ULONG, PVECTORED_EXCEPTION_HANDLER_T)
+{
+	return nullptr;   // crash reporter disabled on macOS
+}
+
+// ---------- crash reporting: disabled on macOS (it parses PDBs and uses SEH) ----------
+#include "crash_report.h"
+namespace sgp {
+void raiseAssertException(unsigned, const char *, const char *)
+{
+}
+
+void writeExceptionBacktrace(_EXCEPTION_POINTERS *)
+{
+}
+
+void setCrashBuildId(const char *)
+{
+}
+
+const char *crashBuildId()
+{
+	return "";
+}
+
+unsigned long imageFingerprint()
+{
+	return 0;
+}
+
+const wchar_t *crashReportMessage()
+{
+	return nullptr;
+}
+
+void setCrashUserHandle(const wchar_t *)
+{
+}
+
+void processCrashTelemetry(const wchar_t *)
+{
+}
+}
+#endif
+
+// ---- debug aid: print a native backtrace on fatal signals (set JA2_NO_CRASH_HANDLER to disable) ----
+#include <signal.h>
+#include <stdlib.h>
+#include <execinfo.h>
+#include <unistd.h>
+static void Ja2FatalSignal(int sig)
+{
+	void *frames[48];
+	int n = backtrace(frames, 48);
+	const char msg[] = "\n*** JA2 fatal signal, backtrace:\n";
+	write(2, msg, sizeof(msg) - 1);
+	backtrace_symbols_fd(frames, n, 2);
+	signal(sig, SIG_DFL);
+	raise(sig);
+}
+
+__attribute__((constructor)) static void Ja2InstallCrashHandler()
+{
+	if (getenv("JA2_NO_CRASH_HANDLER"))
+		return;
+	signal(SIGSEGV, Ja2FatalSignal);
+	signal(SIGBUS, Ja2FatalSignal);
+	signal(SIGABRT, Ja2FatalSignal);
+	signal(SIGILL, Ja2FatalSignal);
+	signal(SIGTRAP, Ja2FatalSignal);
+}

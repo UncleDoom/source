@@ -224,7 +224,7 @@ inline char *itoa(int v, char *buf, int radix) { return _itoa(v, buf, radix); }
 #endif
 
 
-// ---- more Win32 surface used by the game (implemented in sgp/macos_platform.cpp unless inline) ----
+// ---- more Win32 surface used by the game (implemented in sgp/platform_sdl/ unless inline) ----
 #ifdef __cplusplus
 #include <mutex>
 #include <stdarg.h>
@@ -293,7 +293,7 @@ typedef struct _WIN32_FIND_DATAA { DWORD dwFileAttributes; FILETIME ftCreationTi
 extern "C++" {
 template<size_t N> inline int sprintf_s(char (&buf)[N], const char *fmt, ...) { va_list ap; va_start(ap, fmt); int r = vsnprintf(buf, N, fmt, ap); va_end(ap); return r; }
 inline int sprintf_s(char *buf, size_t n, const char *fmt, ...) { va_list ap; va_start(ap, fmt); int r = vsnprintf(buf, n, fmt, ap); va_end(ap); return r; }
-BOOL GetCursorPos(POINT *p);                 // sgp/macos_platform.cpp (SDL)
+BOOL GetCursorPos(POINT *p);                 // sgp/platform_sdl/input.cpp (SDL)
 BOOL ScreenToClient(HWND, POINT *p);
 BOOL QueryPerformanceCounter(LARGE_INTEGER *);
 BOOL QueryPerformanceFrequency(LARGE_INTEGER *);

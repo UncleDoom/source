@@ -11,7 +11,7 @@
 #include <string.h>
 #include <algorithm>
 
-extern "C++" SDL_Window *ja2_GetSDLWindow();   // sgp/macos_platform.cpp
+extern "C++" SDL_Window *ja2_GetSDLWindow();   // sgp/platform_sdl/window.cpp
 
 namespace {
 struct EmulatedDirectDraw;

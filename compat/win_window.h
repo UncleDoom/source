@@ -1,4 +1,4 @@
-// Window / message / hook scaffolding for the macOS build. Backed by SDL2 in sgp/macos_platform.cpp.
+// Window / message / hook scaffolding for the macOS build. Backed by SDL2 in sgp/platform_sdl/ (window.cpp, input.cpp).
 #pragma once
 #include "compat/win_compat.h"
 #ifdef __cplusplus
