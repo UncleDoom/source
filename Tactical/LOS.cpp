@@ -7698,12 +7698,14 @@ void MoveBullet( INT32 iBullet )
 													LocateBullet( pBullet->iBullet );
 													// have to remove this window from future hit considerations so the deleted structure data can't be referenced!
 													gpLocalStructure[ iStructureLoop ] = NULL;
+													pStructure = NULL; // fix (JA2 macOS port): the window was just freed (swapped for its broken version); the riot shield check below read it
 												}
 												else
 												{
 													BulletHitWindow( pBullet, (pBullet->iCurrTileX + pBullet->iCurrTileY * WORLD_COLS), pStructure->usStructureID, FALSE );
 													LocateBullet( pBullet->iBullet );
 													gpLocalStructure[ iStructureLoop ] = NULL;
+													pStructure = NULL; // fix (JA2 macOS port): the window was just freed (swapped for its broken version); the riot shield check below read it
 												}
 											}
 											else
@@ -7713,12 +7715,14 @@ void MoveBullet( INT32 iBullet )
 													BulletHitWindow( pBullet, (pBullet->iCurrTileX + pBullet->iCurrTileY * WORLD_COLS), pStructure->usStructureID, TRUE );
 													LocateBullet( pBullet->iBullet );
 													gpLocalStructure[ iStructureLoop ] = NULL;
+													pStructure = NULL; // fix (JA2 macOS port): the window was just freed (swapped for its broken version); the riot shield check below read it
 												}
 												else
 												{
 													BulletHitWindow( pBullet, (pBullet->iCurrTileX + pBullet->iCurrTileY * WORLD_COLS), pStructure->usStructureID, FALSE );
 													LocateBullet( pBullet->iBullet );
 													gpLocalStructure[ iStructureLoop ] = NULL;
+													pStructure = NULL; // fix (JA2 macOS port): the window was just freed (swapped for its broken version); the riot shield check below read it
 												}
 											}
 											// but the bullet keeps on going!!!
