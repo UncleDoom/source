@@ -14,23 +14,23 @@
 extern "C++" SDL_Window *ja2_GetSDLWindow();   // sgp/macos_platform.cpp
 
 namespace {
-struct DDObj;
-struct DDSurf;
+struct EmulatedDirectDraw;
+struct EmulatedSurface;
 
-struct DDPal
+struct EmulatedPalette
 {
 	const IDirectDrawPaletteVtbl *lpVtbl;
 	int refs = 1;
 	PALETTEENTRY e[256];
 };
 
-struct DDClip
+struct EmulatedClipper
 {
 	const IDirectDrawClipperVtbl *lpVtbl;
 	int refs = 1;
 };
 
-struct DDSurf
+struct EmulatedSurface
 {
 	IDirectDrawSurface v1;     // must stay first two members: pointers to either view are handed out
 	IDirectDrawSurface2 v2;
@@ -38,17 +38,17 @@ struct DDSurf
 	int w = 0, h = 0, bpp = 16, pitch = 0;
 	std::vector<uint8_t> mem;
 	bool primary = false;
-	DDSurf *back = nullptr;     // for a flip-chain primary
-	DDSurf *front = nullptr;    // for the back buffer
+	EmulatedSurface *back = nullptr;     // for a flip-chain primary
+	EmulatedSurface *front = nullptr;    // for the back buffer
 	DDCOLORKEY ck = {0, 0};
 	bool hasCK = false;
-	DDPal *pal = nullptr;
+	EmulatedPalette *pal = nullptr;
 	DWORD caps = 0;
-	DDObj *dd = nullptr;
+	EmulatedDirectDraw *dd = nullptr;
 	bool locked = false;
 };
 
-struct DDObj
+struct EmulatedDirectDraw
 {
 	IDirectDraw v1;
 	IDirectDraw2 v2;
@@ -60,7 +60,7 @@ struct DDObj
 SDL_Renderer *g_ren = nullptr;
 SDL_Texture *g_tex = nullptr;
 int g_texW = 0, g_texH = 0;
-DDSurf *g_primary = nullptr;
+EmulatedSurface *g_primary = nullptr;
 bool g_dirty = false;
 Uint32 g_lastPresent = 0;
 
@@ -92,7 +92,7 @@ void ensureRendererAndTexture(int w, int h)
 
 // Debug aid: JA2_SCREENSHOT=<path.bmp> writes the presented frame there (24-bit BMP) about once per second;
 // a %d in the path numbers the frames.
-void writeScreenshotIfRequested(const DDSurf *s)
+void writeScreenshotIfRequested(const EmulatedSurface *s)
 {
 	static const char *path = getenv("JA2_SCREENSHOT");
 	if (!path)
@@ -172,23 +172,23 @@ void presentPrimarySurface(bool force)
 }
 
 // ================= helpers =================
-// A DDSurf is handed out as a pointer to its v1 or its v2 member; these convert back.
-DDSurf *surfaceFromV1Interface(IDirectDrawSurface *p)
+// An EmulatedSurface is handed out as a pointer to its v1 or its v2 member; these convert back.
+EmulatedSurface *surfaceFromV1Interface(IDirectDrawSurface *p)
 {
-	return reinterpret_cast<DDSurf *>(p);
+	return reinterpret_cast<EmulatedSurface *>(p);
 }
 
-DDSurf *surfaceFromV2Interface(IDirectDrawSurface2 *p)
+EmulatedSurface *surfaceFromV2Interface(IDirectDrawSurface2 *p)
 {
-	return reinterpret_cast<DDSurf *>(reinterpret_cast<char *>(p) - offsetof(DDSurf, v2));
+	return reinterpret_cast<EmulatedSurface *>(reinterpret_cast<char *>(p) - offsetof(EmulatedSurface, v2));
 }
 
-IDirectDrawSurface2 *v2InterfaceOfSurface(DDSurf *s)
+IDirectDrawSurface2 *v2InterfaceOfSurface(EmulatedSurface *s)
 {
 	return &s->v2;
 }
 
-void fillPixelFormat(DDSurf *s, DDPIXELFORMAT *pf)
+void fillPixelFormat(EmulatedSurface *s, DDPIXELFORMAT *pf)
 {
 	memset(pf, 0, sizeof *pf);
 	pf->dwSize = sizeof *pf;
@@ -216,7 +216,7 @@ void fillPixelFormat(DDSurf *s, DDPIXELFORMAT *pf)
 	}
 }
 
-void fillSurfaceDescription(DDSurf *s, DDSURFACEDESC *d, uint8_t *ptr)
+void fillSurfaceDescription(EmulatedSurface *s, DDSURFACEDESC *d, uint8_t *ptr)
 {
 	DWORD sz = d->dwSize;
 	memset(d, 0, sizeof *d);
@@ -230,7 +230,7 @@ void fillSurfaceDescription(DDSurf *s, DDSURFACEDESC *d, uint8_t *ptr)
 	fillPixelFormat(s, &d->ddpfPixelFormat);
 }
 
-RECT wholeSurfaceRect(DDSurf *s)
+RECT wholeSurfaceRect(EmulatedSurface *s)
 {
 	RECT r;
 	r.left = 0;
@@ -241,7 +241,7 @@ RECT wholeSurfaceRect(DDSurf *s)
 }
 
 // Blt/BltFast: copy sr of s to dr of d (scaling if the sizes differ), or fill dr with fillColor.
-HRESULT blitOrFill(DDSurf *d, RECT dr, DDSurf *s, RECT sr, bool useKey, bool colorFill, DWORD fillColor)
+HRESULT blitOrFill(EmulatedSurface *d, RECT dr, EmulatedSurface *s, RECT sr, bool useKey, bool colorFill, DWORD fillColor)
 {
 	// clip the destination, and shrink the source rectangle by the same amounts
 	if (dr.left < 0 || dr.top < 0 || dr.right > d->w || dr.bottom > d->h)
@@ -359,12 +359,12 @@ HRESULT Palette_QueryInterface(IDirectDrawPalette *, REFIID, LPVOID *)
 
 ULONG Palette_AddRef(IDirectDrawPalette *p)
 {
-	return ++reinterpret_cast<DDPal *>(p)->refs;
+	return ++reinterpret_cast<EmulatedPalette *>(p)->refs;
 }
 
 ULONG Palette_Release(IDirectDrawPalette *p)
 {
-	auto *d = reinterpret_cast<DDPal *>(p);
+	auto *d = reinterpret_cast<EmulatedPalette *>(p);
 	if (--d->refs)
 		return d->refs;
 	delete d;
@@ -373,7 +373,7 @@ ULONG Palette_Release(IDirectDrawPalette *p)
 
 HRESULT Palette_GetEntries(IDirectDrawPalette *p, DWORD, DWORD start, DWORD n, LPPALETTEENTRY out)
 {
-	auto *d = reinterpret_cast<DDPal *>(p);
+	auto *d = reinterpret_cast<EmulatedPalette *>(p);
 	for (DWORD i = 0; i < n && start + i < 256; ++i)
 		out[i] = d->e[start + i];
 	return DD_OK;
@@ -381,7 +381,7 @@ HRESULT Palette_GetEntries(IDirectDrawPalette *p, DWORD, DWORD start, DWORD n, L
 
 HRESULT Palette_SetEntries(IDirectDrawPalette *p, DWORD, DWORD start, DWORD n, LPPALETTEENTRY in)
 {
-	auto *d = reinterpret_cast<DDPal *>(p);
+	auto *d = reinterpret_cast<EmulatedPalette *>(p);
 	for (DWORD i = 0; i < n && start + i < 256; ++i)
 		d->e[start + i] = in[i];
 	return DD_OK;
@@ -403,12 +403,12 @@ HRESULT Clipper_QueryInterface(IDirectDrawClipper *, REFIID, LPVOID *)
 
 ULONG Clipper_AddRef(IDirectDrawClipper *p)
 {
-	return ++reinterpret_cast<DDClip *>(p)->refs;
+	return ++reinterpret_cast<EmulatedClipper *>(p)->refs;
 }
 
 ULONG Clipper_Release(IDirectDrawClipper *p)
 {
-	auto *d = reinterpret_cast<DDClip *>(p);
+	auto *d = reinterpret_cast<EmulatedClipper *>(p);
 	if (--d->refs)
 		return d->refs;
 	delete d;
@@ -433,7 +433,7 @@ bool isSameGuid(REFIID a, const GUID &b)
 	return !memcmp(&a, &b, sizeof(GUID));
 }
 
-HRESULT Surface_QueryInterface(DDSurf *s, REFIID iid, LPVOID *out)
+HRESULT Surface_QueryInterface(EmulatedSurface *s, REFIID iid, LPVOID *out)
 {
 	if (isSameGuid(iid, IID_IDirectDrawSurface))
 	{
@@ -451,7 +451,7 @@ HRESULT Surface_QueryInterface(DDSurf *s, REFIID iid, LPVOID *out)
 	return E_NOINTERFACE;
 }
 
-ULONG Surface_Release(DDSurf *s)
+ULONG Surface_Release(EmulatedSurface *s)
 {
 	if (--s->refs)
 		return s->refs;
@@ -469,7 +469,7 @@ ULONG Surface_Release(DDSurf *s)
 	return 0;
 }
 
-HRESULT Surface_Blt(DDSurf *d, LPRECT dr, DDSurf *s, LPRECT sr, DWORD flags, LPDDBLTFX fx)
+HRESULT Surface_Blt(EmulatedSurface *d, LPRECT dr, EmulatedSurface *s, LPRECT sr, DWORD flags, LPDDBLTFX fx)
 {
 	RECT drr = dr ? *dr : wholeSurfaceRect(d);
 	RECT srr = s ? (sr ? *sr : wholeSurfaceRect(s)) : RECT{0, 0, 0, 0};
@@ -477,7 +477,7 @@ HRESULT Surface_Blt(DDSurf *d, LPRECT dr, DDSurf *s, LPRECT sr, DWORD flags, LPD
 	return blitOrFill(d, drr, s, srr, (flags & DDBLT_KEYSRC) != 0, fill, fill ? fx->dwFillColor : 0);
 }
 
-HRESULT Surface_BltFast(DDSurf *d, DWORD x, DWORD y, DDSurf *s, LPRECT sr, DWORD flags)
+HRESULT Surface_BltFast(EmulatedSurface *d, DWORD x, DWORD y, EmulatedSurface *s, LPRECT sr, DWORD flags)
 {
 	RECT srr = sr ? *sr : wholeSurfaceRect(s);
 	RECT drr;
@@ -488,7 +488,7 @@ HRESULT Surface_BltFast(DDSurf *d, DWORD x, DWORD y, DDSurf *s, LPRECT sr, DWORD
 	return blitOrFill(d, drr, s, srr, (flags & DDBLTFAST_SRCCOLORKEY) != 0, false, 0);
 }
 
-HRESULT Surface_Flip(DDSurf *s)
+HRESULT Surface_Flip(EmulatedSurface *s)
 {
 	if (s->back && s->primary)
 	{
@@ -499,7 +499,7 @@ HRESULT Surface_Flip(DDSurf *s)
 	return DD_OK;
 }
 
-HRESULT Surface_Lock(DDSurf *s, LPRECT r, LPDDSURFACEDESC d, DWORD, HANDLE)
+HRESULT Surface_Lock(EmulatedSurface *s, LPRECT r, LPDDSURFACEDESC d, DWORD, HANDLE)
 {
 	uint8_t *p = s->mem.data();
 	if (r)
@@ -509,7 +509,7 @@ HRESULT Surface_Lock(DDSurf *s, LPRECT r, LPDDSURFACEDESC d, DWORD, HANDLE)
 	return DD_OK;
 }
 
-HRESULT Surface_Unlock(DDSurf *s)
+HRESULT Surface_Unlock(EmulatedSurface *s)
 {
 	s->locked = false;
 	if (s->primary)
@@ -553,12 +553,12 @@ HRESULT SurfaceV1_SetClipper(IDirectDrawSurface *, LPDIRECTDRAWCLIPPER)
 
 HRESULT SurfaceV1_SetPalette(IDirectDrawSurface *p, LPDIRECTDRAWPALETTE pal)
 {
-	DDSurf *s = surfaceFromV1Interface(p);
+	EmulatedSurface *s = surfaceFromV1Interface(p);
 	if (pal)
 		Palette_AddRef(pal);
 	if (s->pal)
 		Palette_Release(reinterpret_cast<IDirectDrawPalette *>(s->pal));
-	s->pal = reinterpret_cast<DDPal *>(pal);
+	s->pal = reinterpret_cast<EmulatedPalette *>(pal);
 	return DD_OK;
 }
 
@@ -612,7 +612,7 @@ HRESULT SurfaceV2_Flip(IDirectDrawSurface2 *p, LPDIRECTDRAWSURFACE2, DWORD)
 
 HRESULT SurfaceV2_GetAttachedSurface(IDirectDrawSurface2 *p, LPDDSCAPS caps, LPDIRECTDRAWSURFACE2 *out)
 {
-	DDSurf *s = surfaceFromV2Interface(p);
+	EmulatedSurface *s = surfaceFromV2Interface(p);
 	if ((caps->dwCaps & DDSCAPS_BACKBUFFER) && s->back)
 	{
 		++s->back->refs;
@@ -631,7 +631,7 @@ HRESULT SurfaceV2_GetCaps(IDirectDrawSurface2 *p, LPDDSCAPS c)
 
 HRESULT SurfaceV2_GetColorKey(IDirectDrawSurface2 *p, DWORD, LPDDCOLORKEY k)
 {
-	DDSurf *s = surfaceFromV2Interface(p);
+	EmulatedSurface *s = surfaceFromV2Interface(p);
 	if (!s->hasCK)
 		return DDERR_NOCOLORKEY;
 	*k = s->ck;
@@ -651,7 +651,7 @@ HRESULT SurfaceV2_ReleaseDC(IDirectDrawSurface2 *, HDC)
 
 HRESULT SurfaceV2_GetPalette(IDirectDrawSurface2 *p, LPDIRECTDRAWPALETTE *out)
 {
-	DDSurf *s = surfaceFromV2Interface(p);
+	EmulatedSurface *s = surfaceFromV2Interface(p);
 	if (!s->pal)
 	{
 		*out = nullptr;
@@ -695,7 +695,7 @@ HRESULT SurfaceV2_SetClipper(IDirectDrawSurface2 *, LPDIRECTDRAWCLIPPER)
 
 HRESULT SurfaceV2_SetColorKey(IDirectDrawSurface2 *p, DWORD, LPDDCOLORKEY k)
 {
-	DDSurf *s = surfaceFromV2Interface(p);
+	EmulatedSurface *s = surfaceFromV2Interface(p);
 	if (!k)
 	{
 		s->hasCK = false;
@@ -723,17 +723,17 @@ HRESULT SurfaceV2_GetDDInterface(IDirectDrawSurface2 *p, LPVOID *out)
 IDirectDrawSurface2Vtbl g_s2Vtbl;
 
 // ================= IDirectDraw / 2 =================
-DDObj *directDrawFromV1Interface(IDirectDraw *p)
+EmulatedDirectDraw *directDrawFromV1Interface(IDirectDraw *p)
 {
-	return reinterpret_cast<DDObj *>(p);
+	return reinterpret_cast<EmulatedDirectDraw *>(p);
 }
 
-DDObj *directDrawFromV2Interface(IDirectDraw2 *p)
+EmulatedDirectDraw *directDrawFromV2Interface(IDirectDraw2 *p)
 {
-	return reinterpret_cast<DDObj *>(reinterpret_cast<char *>(p) - offsetof(DDObj, v2));
+	return reinterpret_cast<EmulatedDirectDraw *>(reinterpret_cast<char *>(p) - offsetof(EmulatedDirectDraw, v2));
 }
 
-HRESULT DirectDraw_QueryInterface(DDObj *d, REFIID iid, LPVOID *out)
+HRESULT DirectDraw_QueryInterface(EmulatedDirectDraw *d, REFIID iid, LPVOID *out)
 {
 	if (isSameGuid(iid, IID_IDirectDraw))
 	{
@@ -751,7 +751,7 @@ HRESULT DirectDraw_QueryInterface(DDObj *d, REFIID iid, LPVOID *out)
 	return E_NOINTERFACE;
 }
 
-ULONG DirectDraw_Release(DDObj *d)
+ULONG DirectDraw_Release(EmulatedDirectDraw *d)
 {
 	if (--d->refs)
 		return d->refs;
@@ -761,7 +761,7 @@ ULONG DirectDraw_Release(DDObj *d)
 
 HRESULT DirectDraw_CreatePalette(DWORD, LPPALETTEENTRY e, LPDIRECTDRAWPALETTE *out)
 {
-	auto *p = new DDPal;
+	auto *p = new EmulatedPalette;
 	p->lpVtbl = &g_palVtbl;
 	memset(p->e, 0, sizeof p->e);
 	if (e)
@@ -772,15 +772,15 @@ HRESULT DirectDraw_CreatePalette(DWORD, LPPALETTEENTRY e, LPDIRECTDRAWPALETTE *o
 
 HRESULT DirectDraw_CreateClipper(LPDIRECTDRAWCLIPPER *out)
 {
-	auto *c = new DDClip;
+	auto *c = new EmulatedClipper;
 	c->lpVtbl = &g_clipVtbl;
 	*out = reinterpret_cast<IDirectDrawClipper *>(c);
 	return DD_OK;
 }
 
-DDSurf *createSurfaceObject(DDObj *dd, int w, int h, int bpp, DWORD caps)
+EmulatedSurface *createSurfaceObject(EmulatedDirectDraw *dd, int w, int h, int bpp, DWORD caps)
 {
-	auto *s = new DDSurf;
+	auto *s = new EmulatedSurface;
 	s->v1.lpVtbl = &g_s1Vtbl;
 	s->v2.lpVtbl = &g_s2Vtbl;
 	s->dd = dd;
@@ -793,7 +793,7 @@ DDSurf *createSurfaceObject(DDObj *dd, int w, int h, int bpp, DWORD caps)
 	return s;
 }
 
-HRESULT DirectDraw_CreateSurface(DDObj *dd, LPDDSURFACEDESC d, LPDIRECTDRAWSURFACE *out)
+HRESULT DirectDraw_CreateSurface(EmulatedDirectDraw *dd, LPDDSURFACEDESC d, LPDIRECTDRAWSURFACE *out)
 {
 	int bpp = 16;
 	if ((d->dwFlags & DDSD_PIXELFORMAT) && d->ddpfPixelFormat.dwRGBBitCount)
@@ -811,7 +811,7 @@ HRESULT DirectDraw_CreateSurface(DDObj *dd, LPDDSURFACEDESC d, LPDIRECTDRAWSURFA
 				SDL_GetWindowSize(win, &w, &h);
 		}
 
-		DDSurf *s = createSurfaceObject(dd, w, h, 16, d->ddsCaps.dwCaps);
+		EmulatedSurface *s = createSurfaceObject(dd, w, h, 16, d->ddsCaps.dwCaps);
 		s->primary = true;
 		if (d->dwFlags & DDSD_BACKBUFFERCOUNT && d->dwBackBufferCount > 0)
 		{
@@ -1019,7 +1019,7 @@ extern "C++" void ja2_LogicalToWindow(int lx, int ly, int *wx, int *wy)
 HRESULT WINAPI DirectDrawCreate(GUID *, LPDIRECTDRAW *out, IUnknown *)
 {
 	initializeVTables();
-	auto *d = new DDObj;
+	auto *d = new EmulatedDirectDraw;
 	d->v1.lpVtbl = &g_d1Vtbl;
 	d->v2.lpVtbl = &g_d2Vtbl;
 	*out = &d->v1;
