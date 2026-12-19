@@ -136,7 +136,7 @@ void processCrashTelemetry(const wchar_t *)
 #include <stdlib.h>
 #include <execinfo.h>
 #include <unistd.h>
-static void Ja2FatalSignal(int sig)
+static void printBacktraceOnFatalSignal(int sig)
 {
 	void *frames[48];
 	int n = backtrace(frames, 48);
@@ -147,13 +147,13 @@ static void Ja2FatalSignal(int sig)
 	raise(sig);
 }
 
-__attribute__((constructor)) static void Ja2InstallCrashHandler()
+__attribute__((constructor)) static void installFatalSignalHandler()
 {
 	if (getenv("JA2_NO_CRASH_HANDLER"))
 		return;
-	signal(SIGSEGV, Ja2FatalSignal);
-	signal(SIGBUS, Ja2FatalSignal);
-	signal(SIGABRT, Ja2FatalSignal);
-	signal(SIGILL, Ja2FatalSignal);
-	signal(SIGTRAP, Ja2FatalSignal);
+	signal(SIGSEGV, printBacktraceOnFatalSignal);
+	signal(SIGBUS, printBacktraceOnFatalSignal);
+	signal(SIGABRT, printBacktraceOnFatalSignal);
+	signal(SIGILL, printBacktraceOnFatalSignal);
+	signal(SIGTRAP, printBacktraceOnFatalSignal);
 }

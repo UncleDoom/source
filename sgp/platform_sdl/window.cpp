@@ -26,7 +26,7 @@ std::vector<std::string> g_regMsgs;
 namespace platform_sdl {
 SDL_Window *g_window = nullptr;
 
-void post(UINT m, WPARAM w, LPARAM l)
+void queueMessage(UINT m, WPARAM w, LPARAM l)
 {
 	MSG msg = {};
 	msg.hwnd = g_window;
@@ -77,7 +77,7 @@ std::vector<std::function<void()>> g_mainCalls;
 }
 
 namespace platform_sdl {
-void onMain(std::function<void()> fn)
+void runOnMainThread(std::function<void()> fn)
 {
 	if (pthread_main_np())
 	{
@@ -90,7 +90,7 @@ void onMain(std::function<void()> fn)
 }
 
 namespace {
-void runMainCalls()
+void runQueuedMainThreadCalls()
 {
 	std::vector<std::function<void()>> calls;
 	{
@@ -104,7 +104,7 @@ void runMainCalls()
 
 BOOL ShowWindow(HWND h, int cmd)
 {
-	onMain([=]()
+	runOnMainThread([=]()
 	{
 		if (!h)
 			return FALSE;
@@ -128,7 +128,7 @@ BOOL UpdateWindow(HWND)
 
 HWND SetFocus(HWND h)
 {
-	onMain([=]()
+	runOnMainThread([=]()
 	{
 		if (h)
 			SDL_RaiseWindow((SDL_Window *)h);
@@ -199,7 +199,7 @@ BOOL OffsetRect(RECT *r, int dx, int dy)
 
 BOOL SetWindowPos(HWND h, HWND, int x, int y, int, int, UINT)
 {
-	onMain([=]()
+	runOnMainThread([=]()
 	{
 		if (h)
 			SDL_SetWindowPosition((SDL_Window *)h, x, y);
@@ -255,10 +255,10 @@ BOOL PeekMessage(MSG *m, HWND, UINT, UINT, UINT flags)
 	// throws if events are pumped anywhere else, so the game thread (e.g. DequeueAllKeyBoardEvents) just sees no messages.
 	if (!pthread_main_np())
 		return FALSE;
-	runMainCalls();
+	runQueuedMainThreadCalls();
 	ja2_PresentIfDirty();
 	if (g_queue.empty())
-		pumpSDL();
+		translatePendingSdlEvents();
 	if (g_queue.empty())
 	{
 		if (g_quitPosted)

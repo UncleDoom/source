@@ -43,7 +43,7 @@ HANDLE CreateFile(const char *path, DWORD access, DWORD, void *, DWORD disp, DWO
 	return new HFile(fd);
 }
 
-static void unixToFileTime(time_t t, FILETIME *ft)
+static void unixTimeToFileTime(time_t t, FILETIME *ft)
 {
 	uint64_t v = ((uint64_t)t + 11644473600ull) * 10000000ull;
 	ft->dwLowDateTime = (DWORD)v;
@@ -59,11 +59,11 @@ BOOL GetFileTime(HANDLE h, FILETIME *c, FILETIME *a, FILETIME *w)
 	if (fstat(static_cast<HFile *>(o)->fd, &st))
 		return FALSE;
 	if (c)
-		unixToFileTime(st.st_ctime, c);
+		unixTimeToFileTime(st.st_ctime, c);
 	if (a)
-		unixToFileTime(st.st_atime, a);
+		unixTimeToFileTime(st.st_atime, a);
 	if (w)
-		unixToFileTime(st.st_mtime, w);
+		unixTimeToFileTime(st.st_mtime, w);
 	return TRUE;
 }
 

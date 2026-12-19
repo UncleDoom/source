@@ -1,5 +1,5 @@
 // Win32 keyboard and mouse input, mouse hooks and cursor, on SDL2 events and state.
-// pumpSDL() turns SDL events into the WM_* messages and mouse-hook calls the game's input.cpp and sgp.cpp understand.
+// translatePendingSdlEvents() turns SDL events into the WM_* messages and mouse-hook calls the game's input.cpp and sgp.cpp understand.
 // Declarations live in compat/win_compat.h and compat/win_window.h.
 #ifdef JA2_MACOS
 #include "compat/win_compat.h"
@@ -12,7 +12,7 @@ using namespace platform_sdl;
 namespace {
 HOOKPROC g_mouseHook = nullptr;
 
-int vkFromKey(SDL_Keycode k)
+int virtualKeyFromSdlKey(SDL_Keycode k)
 {
 	if (k >= 'a' && k <= 'z')
 		return k - 32;
@@ -136,7 +136,7 @@ int vkFromKey(SDL_Keycode k)
 // so this, not the OS cursor (window points), is what GetCursorPos must report for the game's coordinates to agree.
 std::atomic<int> g_mouseX{0}, g_mouseY{0};
 
-void mouseEvent(UINT m, int x, int y, DWORD data)
+void processMouseEvent(UINT m, int x, int y, DWORD data)
 {
 	// Keep the position inside the game picture, as a fullscreen Windows game's cursor is. When the picture is letterboxed
 	// (e.g. 16:9 on a 3:2 screen), SDL reports positions in the black bars, such as negative y above the picture, and
@@ -168,7 +168,7 @@ void mouseEvent(UINT m, int x, int y, DWORD data)
 }
 
 namespace platform_sdl {
-void pumpSDL()
+void translatePendingSdlEvents()
 {
 	SDL_Event e;
 	while (SDL_PollEvent(&e))
@@ -176,18 +176,18 @@ void pumpSDL()
 		switch (e.type)
 		{
 		case SDL_QUIT:
-			post(WM_CLOSE, 0, 0);
+			queueMessage(WM_CLOSE, 0, 0);
 			break;
 		case SDL_KEYDOWN:
 		case SDL_KEYUP:
 		{
-			int vk = vkFromKey(e.key.keysym.sym);
+			int vk = virtualKeyFromSdlKey(e.key.keysym.sym);
 			if (!vk)
 				break;
 			bool alt = (e.key.keysym.mod & KMOD_ALT) != 0;
 			bool down = e.type == SDL_KEYDOWN;
 			LPARAM l = 1 | ((LPARAM)(e.key.keysym.scancode & 0xFF) << 16) | (alt ? (LPARAM)KF_ALTDOWN << 16 : 0) | (down ? 0 : (LPARAM)1 << 31) | ((down && e.key.repeat) ? (LPARAM)1 << 30 : 0);
-			post(alt ? (down ? WM_SYSKEYDOWN : WM_SYSKEYUP) : (down ? WM_KEYDOWN : WM_KEYUP), (WPARAM)vk, l);
+			queueMessage(alt ? (down ? WM_SYSKEYDOWN : WM_SYSKEYUP) : (down ? WM_KEYDOWN : WM_KEYUP), (WPARAM)vk, l);
 			break;
 		}
 		case SDL_TEXTINPUT:
@@ -195,11 +195,11 @@ void pumpSDL()
 			wchar_t w[64];
 			int n = MultiByteToWideChar(CP_UTF8, 0, e.text.text, -1, w, 64);
 			for (int i = 0; i < n - 1; ++i)
-				post(WM_CHAR, (WPARAM)w[i], 1);
+				queueMessage(WM_CHAR, (WPARAM)w[i], 1);
 			break;
 		}
 		case SDL_MOUSEMOTION:
-			mouseEvent(WM_MOUSEMOVE, e.motion.x, e.motion.y, 0);
+			processMouseEvent(WM_MOUSEMOVE, e.motion.x, e.motion.y, 0);
 			break;
 		case SDL_MOUSEBUTTONDOWN:
 		case SDL_MOUSEBUTTONUP:
@@ -220,29 +220,29 @@ void pumpSDL()
 			}
 			else if (e.button.button == SDL_BUTTON_X1 || e.button.button == SDL_BUTTON_X2)
 			{
-				mouseEvent(d ? WM_XBUTTONDOWN : WM_XBUTTONUP, e.button.x, e.button.y, (DWORD)(e.button.button == SDL_BUTTON_X1 ? XBUTTON1 : XBUTTON2) << 16);
+				processMouseEvent(d ? WM_XBUTTONDOWN : WM_XBUTTONUP, e.button.x, e.button.y, (DWORD)(e.button.button == SDL_BUTTON_X1 ? XBUTTON1 : XBUTTON2) << 16);
 				break;
 			}
 			if (m)
-				mouseEvent(m, e.button.x, e.button.y, 0);
+				processMouseEvent(m, e.button.x, e.button.y, 0);
 			break;
 		}
 		case SDL_MOUSEWHEEL:
 		{
 			int x = g_mouseX, y = g_mouseY;
-			mouseEvent(WM_MOUSEWHEEL, x, y, (DWORD)((int16_t)(e.wheel.y * WHEEL_DELTA)) << 16);
+			processMouseEvent(WM_MOUSEWHEEL, x, y, (DWORD)((int16_t)(e.wheel.y * WHEEL_DELTA)) << 16);
 			break;
 		}
 		case SDL_WINDOWEVENT:
 			if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
 			{
-				post(WM_SETFOCUS, 0, 0);
-				post(WM_ACTIVATEAPP, 1, 0);
+				queueMessage(WM_SETFOCUS, 0, 0);
+				queueMessage(WM_ACTIVATEAPP, 1, 0);
 			}
 			else if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
 			{
-				post(WM_KILLFOCUS, 0, 0);
-				post(WM_ACTIVATEAPP, 0, 0);
+				queueMessage(WM_KILLFOCUS, 0, 0);
+				queueMessage(WM_ACTIVATEAPP, 0, 0);
 			}
 			break;
 		}
@@ -256,10 +256,10 @@ HKL GetKeyboardLayout(DWORD)
 }
 
 // ---------- key state (GetKeyState / GetAsyncKeyState) ----------
-// Answered from SDL's live keyboard/mouse state. A key counts as the VK that vkFromKey() gives for it, so these agree
+// Answered from SDL's live keyboard/mouse state. A key counts as the VK that virtualKeyFromSdlKey() gives for it, so these agree
 // with the VKs in WM_KEYDOWN; the left/right modifier VKs and the mouse button VKs are handled explicitly.
 // SDL updates this state in the main thread's event pump; reading it from the game thread is a benign race.
-static bool MacVkDown(int vk)
+static bool isVirtualKeyDown(int vk)
 {
 	const Uint8 *ks = SDL_GetKeyboardState(nullptr);
 	switch (vk)
@@ -291,13 +291,13 @@ static bool MacVkDown(int vk)
 		return false;
 	for (int sc = 0; sc < SDL_NUM_SCANCODES; ++sc)
 	{
-		if (ks[sc] && vkFromKey(SDL_GetKeyFromScancode((SDL_Scancode)sc)) == vk)
+		if (ks[sc] && virtualKeyFromSdlKey(SDL_GetKeyFromScancode((SDL_Scancode)sc)) == vk)
 			return true;
 	}
 	return false;
 }
 
-static bool MacVkToggled(int vk)
+static bool isVirtualKeyToggled(int vk)
 {
 	const SDL_Keymod m = SDL_GetModState();
 	return (vk == VK_CAPITAL && (m & KMOD_CAPS)) || (vk == VK_NUMLOCK && (m & KMOD_NUM)) || (vk == VK_SCROLL && (m & KMOD_SCROLL));
@@ -305,12 +305,12 @@ static bool MacVkToggled(int vk)
 
 SHORT GetAsyncKeyState(int vk)
 {
-	return MacVkDown(vk) ? (SHORT)0x8000 : 0;
+	return isVirtualKeyDown(vk) ? (SHORT)0x8000 : 0;
 }
 
 SHORT GetKeyState(int vk)
 {
-	return (SHORT)((MacVkDown(vk) ? 0x8000 : 0) | (MacVkToggled(vk) ? 1 : 0));
+	return (SHORT)((isVirtualKeyDown(vk) ? 0x8000 : 0) | (isVirtualKeyToggled(vk) ? 1 : 0));
 }
 
 // ---------- mouse hooks ----------
@@ -351,7 +351,7 @@ HCURSOR SetCursor(HCURSOR c)
 
 int ShowCursor(BOOL show)
 {
-	onMain([=]()
+	runOnMainThread([=]()
 	{
 		SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE);
 		return show;
@@ -362,7 +362,7 @@ int ShowCursor(BOOL show)
 BOOL ClipCursor(const RECT *r)
 {
 	const bool grab = r != nullptr;
-	onMain([=]()
+	runOnMainThread([=]()
 	{
 		if (g_window)
 			SDL_SetWindowGrab(g_window, grab ? SDL_TRUE : SDL_FALSE);
@@ -385,7 +385,7 @@ BOOL SetCursorPos(int x, int y)
 	const int lx = x - wx, ly = y - wy;
 	g_mouseX = lx;
 	g_mouseY = ly;
-	onMain([=]()
+	runOnMainThread([=]()
 	{
 		if (g_window)
 		{
