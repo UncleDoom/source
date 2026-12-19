@@ -2345,6 +2345,18 @@ BOOLEAN AddZStripInfoToVObject( HVOBJECT hVObject, STRUCTURE_FILE_REF * pStructu
 		// no multi-tile images in this vobject; that's okay... return!
 		return( TRUE );
 	}
+	// BEGIN fix (JA2 macOS port): the blitters walk one Z-change entry per 20 columns of the frame they draw, but the
+	// table is built from one frame per direction; wider frames of the same animation (death, prone) ran past its
+	// end and took heap garbage as Z changes, so parts of corpses and prone soldiers sank behind the floor once the
+	// heap held old data. Size every table for the widest frame and pad with 0 (no change).
+	UINT32 uiZChangeEntries = 1;
+	for ( UINT32 uiFrame = 0; uiFrame < hVObject->usNumberOfObjects; ++uiFrame )
+	{
+		UINT32 uiEntries = (UINT32)hVObject->pETRLEObject[ uiFrame ].usWidth / ( WORLD_TILE_X / 2 ) + 3; // one entry per 20 columns, plus the first strip and slack for left clipping
+		if ( uiEntries > uiZChangeEntries )
+			uiZChangeEntries = uiEntries;
+	}
+	// END fix (JA2 macOS port)
 	hVObject->ppZStripInfo = (ZStripInfo **) MemAlloc( sizeof( ZStripInfo * ) * hVObject->usNumberOfObjects );
 	if (hVObject->ppZStripInfo == NULL)
 	{
@@ -2570,7 +2582,7 @@ BOOLEAN AddZStripInfoToVObject( HVOBJECT hVObject, STRUCTURE_FILE_REF * pStructu
 						// So now we should not suffer from the constant assertion errors in debug build when LOBOT is active. Though this could still use a proper solution..
 						if (pCurr->ubNumberOfZChanges > 0)
 						{
-							pCurr->pbZChange = (INT8 *)MemAlloc(pCurr->ubNumberOfZChanges);
+							pCurr->pbZChange = (INT8 *)MemAlloc( __max( (UINT32)pCurr->ubNumberOfZChanges, uiZChangeEntries ) ); // fix (JA2 macOS port): padded, see above
 							if (pCurr->pbZChange == NULL)
 							{
 								// augh!
@@ -2597,6 +2609,8 @@ BOOLEAN AddZStripInfoToVObject( HVOBJECT hVObject, STRUCTURE_FILE_REF * pStructu
 							{
 								pCurr->pbZChange[ubLoop2] = -1;
 							}
+							if ( uiZChangeEntries > pCurr->ubNumberOfZChanges ) // fix (JA2 macOS port): padding means no change
+								memset( pCurr->pbZChange + pCurr->ubNumberOfZChanges, 0, uiZChangeEntries - pCurr->ubNumberOfZChanges );
 							if (ubNumIncreasing > 0)
 							{
 								pCurr->bInitialZChange = -(ubNumIncreasing);
@@ -2612,7 +2626,7 @@ BOOLEAN AddZStripInfoToVObject( HVOBJECT hVObject, STRUCTURE_FILE_REF * pStructu
 						}
 						else
 						{
-							pCurr->pbZChange = (INT8*)MemAlloc(1);
+							pCurr->pbZChange = (INT8*)MemAlloc( uiZChangeEntries ); // fix (JA2 macOS port): was 1 entry, padded, see above
 
 							// Abort if MemAlloc fails
 							if (pCurr->pbZChange == NULL)
@@ -2630,7 +2644,7 @@ BOOLEAN AddZStripInfoToVObject( HVOBJECT hVObject, STRUCTURE_FILE_REF * pStructu
 								return(FALSE);
 							}
 
-							pCurr->pbZChange[0] = 0;
+							memset( pCurr->pbZChange, 0, uiZChangeEntries ); // fix (JA2 macOS port): was pbZChange[0] = 0
 						}
 					}
 				}
